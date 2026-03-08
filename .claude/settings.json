@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install zustand)",
+      "Bash(npm install -D tailwindcss @tailwindcss/vite)",
+      "Read(//c/Users/Danny/.claude/skills/**)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(node -e \"const z = require\\(''./node_modules/zustand/package.json''\\); console.log\\(z.version\\)\")",
+      "mcp__refero__refero_get_screen",
+      "mcp__refero__refero_search_screens"
+    ]
+  }
+}
