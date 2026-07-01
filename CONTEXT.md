@@ -186,3 +186,93 @@ At M5 it is production-ready.
 - Export encoder: dynamic import, never bundled
 - Mark functions: pure, shared across all renderers
 - Export UI: inside the right panel, not a modal
+
+---
+
+## v2 Expansion — Advanced Geometry + Editing System
+
+The tool expands beyond grid animation into a full generative pattern
+system capable of producing poster systems, identity graphics, motion
+graphics, and algorithmic visuals.
+
+### What's New
+
+**Advanced mark geometry** — marks now have independent width, height,
+length, and thickness. A stem mark enables vertical poster-style
+compositions. Marks can extend beyond a single cell.
+
+**Repeat and transform system** — any mark can be repeated in rows,
+columns, radial, ring, or diagonal patterns. Each repeat instance
+can transform independently based on position, distance, angle, or noise.
+
+**Frame system** — a single frame defines the export area, like a
+canvas boundary in design tools. Everything outside is ignored on export.
+
+**Lasso tool** — freeform cell selection for activating, erasing,
+or transforming arbitrary groups of cells.
+
+**Cell networking** — cells can connect to neighbours. Connections
+affect rendering — lines, paths, and flows between connected cells.
+
+**Text input** — text can either activate grid cells as a mask
+(Mode A) or render as a canvas overlay (Mode B).
+
+**Grid size expansion** — support up to 500×500 grids.
+
+### Updated Use Cases
+
+5. **Poster systems** — stem marks with field-mapped lengths across
+   a large grid, exported as high-res SVG or PNG for print.
+
+6. **Identity graphics** — text converted to a grid mask, animated
+   with a sweep, exported as MP4 for social media.
+
+7. **Network visualisations** — connected cells forming path systems
+   and flow diagrams, exported as SVG.
+
+### Updated Mental Model
+
+The user now thinks in this extended order:
+
+1. **Shape** — what cells are active? (mask, lasso, text)
+2. **Mark** — what type and geometry? (family, dimensions, stem)
+3. **Repeat** — does the mark repeat? (row, column, radial, ring)
+4. **Transform** — how does each repeat transform? (scale, rotation, opacity)
+5. **Motion** — how does it animate?
+6. **Color** — what colors?
+7. **Export** — what format, within what frame?
+
+### Updated Constraints
+
+- **The lasso tool selects cells — it does not draw marks directly.**
+  It is a selection tool, not a painting tool. This preserves the
+  parametric nature of the system.
+
+- **Text Mode A converts to a grid mask — it is not a text layer.**
+  Once converted, the text becomes cells. It loses its text identity.
+  Text Mode B is the overlay — it stays as text.
+
+- **Marks may extend beyond one cell but are always anchored to
+  their base cell.** Hit detection, field values, and animation
+  delay always use the base cell. Visual overflow is cosmetic only.
+
+- **One frame only.** The frame is not a layer system. It is a
+  single export boundary. Do not treat it as a multi-frame or
+  artboard system.
+
+### Updated Milestones
+
+| Milestone | What ships | Phases |
+|---|---|---|
+| M1 | Working editor: grid + marks + animation | 0–5 |
+| M2 | Full field system + templates + navigation | 6–7 |
+| M3 | Presets + flow fields + text/logo masks | 8–11 |
+| M4 | Static and developer exports | 12–14 |
+| M5 | Animated export + formula mode + sharing | 15–17 |
+| M6 | Polish and QA | 18 |
+| M7 | Advanced mark geometry + stem mark | 19–20 |
+| M8 | Repeat + transform + frame + lasso | 21–22 |
+| M9 | Cell networking + text + grid expansion | 23–25 |
+
+At M6 the tool is v1.0 and production-ready.
+At M9 the tool becomes a professional generative design system.

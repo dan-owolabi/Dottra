@@ -6,13 +6,19 @@ export interface GridSlice {
   rows: number;
   cols: number;
   cellSize: number;
+  rowGap: number;
+  colGap: number;
   rendererMode: RendererMode;
   /** Sparse map — only active cells are keyed */
   activeCells: Record<string, boolean>;
+  /** Incremented by loadTemplate so CanvasPanel can reset viewport to fit */
+  viewportResetCount: number;
 
   setRows: (rows: number) => void;
   setCols: (cols: number) => void;
   setCellSize: (size: number) => void;
+  setRowGap: (gap: number) => void;
+  setColGap: (gap: number) => void;
   setRendererMode: (mode: RendererMode) => void;
 
   setActive: (id: string) => void;
@@ -29,8 +35,11 @@ export const gridDefaults = {
   rows: 20,
   cols: 20,
   cellSize: 24,
+  rowGap: 0,
+  colGap: 0,
   rendererMode: 'standard' as RendererMode,
   activeCells: {} as Record<string, boolean>,
+  viewportResetCount: 0,
 };
 
 export function computeRendererMode(rows: number, cols: number): RendererMode {

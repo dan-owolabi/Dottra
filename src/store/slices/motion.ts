@@ -1,26 +1,28 @@
-export type AnimationType = 'pulse' | 'wave' | 'ripple' | 'sweep' | 'none';
-export type EasingType = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+export type { AnimationType, EasingType } from '../../core/motion';
 
 export interface MotionSlice {
-  animationType: AnimationType;
+  animationType: import('../../core/motion').AnimationType;
   duration: number;    // seconds per cycle
   delayStep: number;   // delay multiplier per field unit
-  easing: EasingType;
+  easing: import('../../core/motion').EasingType;
   amplitude: number;   // 0..1
+  jitter: number;      // 0..1 — random per-cell phase offset scale
   isPlaying: boolean;
-  setAnimationType: (type: AnimationType) => void;
+  setAnimationType: (type: import('../../core/motion').AnimationType) => void;
   setDuration: (s: number) => void;
   setDelayStep: (step: number) => void;
-  setEasing: (easing: EasingType) => void;
+  setEasing: (easing: import('../../core/motion').EasingType) => void;
   setAmplitude: (amp: number) => void;
+  setJitter: (jitter: number) => void;
   setIsPlaying: (playing: boolean) => void;
 }
 
 export const motionDefaults = {
-  animationType: 'pulse' as AnimationType,
+  animationType: 'pulse' as import('../../core/motion').AnimationType,
   duration: 1,
   delayStep: 0.05,
-  easing: 'ease-in-out' as EasingType,
+  easing: 'ease-in-out' as import('../../core/motion').EasingType,
   amplitude: 1,
+  jitter: 0,
   isPlaying: false,
 };

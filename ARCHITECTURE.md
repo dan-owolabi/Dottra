@@ -178,3 +178,139 @@ These are not up for debate during implementation. Open an explicit architectura
 - The rAF loop never triggers React re-renders
 - Cell array never lives in React state
 - Export UI lives in the control panel — it is not a modal
+
+---
+
+## Phase 19–25 Expansion: Advanced Geometry + Editing System
+
+### Mark Geometry Families
+
+The mark system expands into four families. All draw logic remains
+in `src/core/marks.ts` as pure functions — no exceptions.
+
+```
+Point Marks:     dot, ellipse, pixel
+Line Marks:      dash, long-dash, bar, tapered-bar
+Polygon Marks:   triangle, diamond, hexagon
+Composite Marks: corner-pair, cross, network-node, stem-mark
+```
+
+The old `size` property becomes `base_scale`. Geometry dimensions
+are applied on top:
+
+```ts
+final_width  = width  * base_scale
+final_height = height * base_scale
+```
+
+drawMark signature expands to:
+
+```ts
+drawMark(ctx, type, x, y, geometry, rotation, opacity, options)
+```
+
+Where `geometry` contains: width, height, length, thickness,
+aspect_ratio, head_size, tail_size — only relevant fields per type.
+
+### Marks Larger Than One Cell
+
+Marks can extend beyond their base cell. They are anchored to
+their cell centre but can render across neighbouring cells.
+Hit detection and selection still uses the base cell.
+
+### Repeat System
+
+Lives in `src/core/repeat.ts` as pure functions.
+
+```ts
+computeRepeat(cell, repeatConfig): RepeatInstance[]
+```
+
+Each RepeatInstance has: x, y, rotation, scale, opacity, color offset.
+Repeat modes: none, row, column, radial, ring, diagonal.
+
+### Transform System
+
+Lives in `src/core/transform.ts` as pure functions.
+
+Each repeated mark transforms relative to its position.
+Transform properties map to: x, y, distance, angle, noise, constant.
+
+### Frame System
+
+One frame only. Lives in `src/store/slices/frame.ts`.
+Defines the export area. Everything outside the frame is clipped
+on export. The main canvas shows the frame as a visible boundary.
+
+### Lasso Tool
+
+Freeform cell selection. Lasso path is computed in screen space,
+converted to grid space for cell hit detection.
+Lives in `src/components/canvas/lasso.ts`.
+
+### Cell Networking
+
+Each cell stores optional connections: north, south, east, west,
+diagonals optional. Connections live in `src/store/slices/network.ts`.
+Rendering reads connections and draws lines between connected cells.
+Connection rendering is part of the standard and performance renderers.
+
+### Text System
+
+Lives in `src/core/text.ts`.
+Mode A: rasterise text to a coverage map, activate cells.
+Mode B: render text directly to canvas as an overlay layer.
+Text overlay is drawn after marks in the rAF loop.
+
+### Grid Size Expansion
+
+PERFORMANCE_THRESHOLD remains at 10,000.
+Hard cap is 500×500 (250,000 cells). Rows/cols inputs clamp to [2, 500].
+Warning thresholds in GridControls:
+- 8,000 cells: "switching to Performance renderer soon"
+- 10,000 cells: "Performance renderer active"
+- 62,500 cells (250×250): "Very large grid — Performance renderer required"
+- 160,000 cells (400×400): "Extremely large grid — export may be slow"
+
+Hit detection: `getCellAt` is O(1) via `Math.floor((px - offset) / stride)`.
+Drag selection: `getCellsInRect` is O(result) via direct row/col range computation.
+No spatial partitioning is needed for either operation.
+
+Lasso selection: bounding-box pre-filter, then ray-cast only on candidates.
+
+Viewport culling (Phase 25): `renderStandard` accepts `cullBounds?` (minRow/maxRow/minCol/maxCol).
+CanvasPanel computes visible row/col range from viewport transform before each frame.
+Cells outside bounds skip all draw calls. O(total) iteration, O(visible) draw cost.
+
+PixiJS performance optimisations (Phase 25):
+- `ParticleContainer` for mark sprites (GPU-batched uniform-texture rendering)
+- Static-frame early exit: when paused and state unchanged, skip sprite update loop
+
+### New Store Slices
+
+```
+store/
+  slices/
+    geometry.ts    # mark geometry dimensions per mark type
+    repeat.ts      # repeat mode, count, spacing, offset
+    transform.ts   # transform mappings per property
+    frame.ts       # frame size and position
+    network.ts     # per-cell connection state
+    text.ts        # text overlay config
+```
+
+### New Directory Entries
+
+```
+src/
+  core/
+    repeat.ts      # repeat computation (pure)
+    transform.ts   # transform computation (pure)
+    text.ts        # text rasterisation and overlay (pure)
+    network.ts     # cell connection logic (pure)
+  components/
+    canvas/
+      lasso.ts     # lasso selection tool
+      frame.ts     # frame overlay rendering
+      network.ts   # connection rendering
+```

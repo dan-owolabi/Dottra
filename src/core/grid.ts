@@ -56,9 +56,13 @@ export function getCellAt(
   cellSize: number,
   rows: number,
   cols: number,
+  colGap = 0,
+  rowGap = 0,
 ): string | null {
-  const col = Math.floor((px - offsetX) / cellSize);
-  const row = Math.floor((py - offsetY) / cellSize);
+  const strideX = cellSize + colGap;
+  const strideY = cellSize + rowGap;
+  const col = Math.floor((px - offsetX) / strideX);
+  const row = Math.floor((py - offsetY) / strideY);
   if (col < 0 || col >= cols || row < 0 || row >= rows) return null;
   return cellId(row, col);
 }
@@ -77,16 +81,20 @@ export function getCellsInRect(
   cellSize: number,
   rows: number,
   cols: number,
+  colGap = 0,
+  rowGap = 0,
 ): string[] {
+  const strideX = cellSize + colGap;
+  const strideY = cellSize + rowGap;
   const minX = Math.min(x1, x2);
   const maxX = Math.max(x1, x2);
   const minY = Math.min(y1, y2);
   const maxY = Math.max(y1, y2);
 
-  const colStart = Math.max(0, Math.floor((minX - offsetX) / cellSize));
-  const colEnd = Math.min(cols - 1, Math.floor((maxX - offsetX) / cellSize));
-  const rowStart = Math.max(0, Math.floor((minY - offsetY) / cellSize));
-  const rowEnd = Math.min(rows - 1, Math.floor((maxY - offsetY) / cellSize));
+  const colStart = Math.max(0, Math.floor((minX - offsetX) / strideX));
+  const colEnd = Math.min(cols - 1, Math.floor((maxX - offsetX) / strideX));
+  const rowStart = Math.max(0, Math.floor((minY - offsetY) / strideY));
+  const rowEnd = Math.min(rows - 1, Math.floor((maxY - offsetY) / strideY));
 
   const ids: string[] = [];
   for (let r = rowStart; r <= rowEnd; r++) {

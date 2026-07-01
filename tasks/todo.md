@@ -2,6 +2,575 @@
 
 ---
 
+## Phase 22: Frame System and Lasso Tool
+
+### Context
+Phase 22 adds two major editing features:
+- **Frame system**: a single axis-aligned export boundary. Defines what gets rendered on export. Renders as a dashed overlay on canvas; outside area dims to indicate clip zone. Interactive (move by border drag, resize by 8 handles). Frame state round-trips through presets.
+- **Lasso tool**: freeform cell selection by drawing a closed path. Uses point-in-polygon (ray casting) hit detection. Actions: Activate / Erase / Toggle / Apply Color. Supports Shift (add) and Alt (subtract) modifiers. Marching ants stroke while selection is active.
+
+Per-cell color overrides are also added (`cellColors: Record<string, string>`) — required for the Lasso "Apply Color" action.
+
+### Architecture Decisions
+
+**Frame state (`FrameConfig`):**
+```ts
+interface FrameConfig {
+  width:      number;  // frame width in cell units
+  height:     number;  // frame height in cell units
+  position_x: number;  // left edge in cell units
+  position_y: number;  // top edge in cell units
+  visible:    boolean; // show/hide on canvas
+}
+```
+Default = full grid bounds. Stored as floating-point (snap rounds to integers when enabled).
+
+**Frame interaction — border-only move:**
+Dragging from the frame border (±8px hitbox) moves the frame. The interior is still used for normal cell selection. This preserves the parametric workflow. Handles at 8 positions (4 corners + 4 edge midpoints) resize the frame.
+
+**Frame overlay — drawn after marks in CanvasPanel rAF:**
+Four darkened rects surrounding the frame (screen space), then a dashed border and 8 handle squares — drawn in identity (screen-space) after `renderStandard` / Pixi render, like the existing attractor overlay.
+
+**Lasso path — collected in grid space:**
+Each pointer-move in lasso mode records `toGrid(pos)` coordinates. This ensures the path tracks the grid correctly if the user later pans/zooms. Drawing converts back to screen space (`gridX * vpScale + vpOffsetX`) each rAF frame. Hit detection is also in grid space.
+
+**Lasso hit detection — runs on pointer-up, outside rAF:**
+`computeLassoSelection` in `src/components/canvas/lasso.ts`:
+1. Bounding-box pre-check to skip obvious misses
+2. Ray-casting `pointInPolygon` for cells inside the bounding box
+Pure function — no React, no DOM, no store imports.
+
+**Per-cell color overrides (`cellColors: Record<string, string>`):**
+Stored in `LassoSlice`. Passed to all renderers. Applied before `computeRepeat` so it flows through the repeat/transform pipeline correctly:
+```ts
+const baseColor = cellColors[cell.id] ?? resolveColor(...);
+const instCount = computeRepeat(..., baseColor, ...);
+```
+
+**Export — frame-aware coordinate mapping:**
+```
+sourceTotalW = frame.width * cellSize + max(0, frame.width-1) * colGap
+fitScale     = min(widthPx / sourceTotalW, heightPx / sourceTotalH)
+cellX        = offsetX + (cell.col - frame.position_x) * strideX
+```
+Cells outside frame are skipped (`cell.col < frame.position_x || cell.col >= frame.position_x + frame.width`, same for rows). When no frame is set, existing behavior is unchanged.
+
+**Preset — optional new fields (backward-compatible):**
+```ts
+frame?:      FrameConfig;
+cellColors?: Record<string, string>;
+```
+
+### Files to Create (4)
+| File | Purpose |
+|---|---|
+| `src/store/slices/frame.ts` | FrameConfig, FrameSlice, FRAME_DEFAULTS |
+| `src/store/slices/lasso.ts` | LassoSlice: toolMode, lassoSelectedCells, cellColors |
+| `src/components/canvas/lasso.ts` | Pure pointInPolygon + computeLassoSelection |
+| `src/components/controls/FrameControls.tsx` | Width/Height/PosX/PosY inputs + Reset + Visible + Snap |
+
+### Files to Modify (10)
+| File | Change |
+|---|---|
+| `src/store/index.ts` | Add FrameSlice + LassoSlice; update savePreset/loadPreset |
+| `src/store/slices/preset.ts` | Add optional frame?, cellColors? to Preset |
+| `src/renderers/standard/CanvasRenderer.ts` | cellColors + lassoSelectedCells params + highlight |
+| `src/renderers/performance/PixiRenderer.ts` | cellColors in PixiFrameState |
+| `src/renderers/export/ExportRenderer.ts` | frameConfig + cellColors in ExportConfig; frame-aware cell filtering + offset |
+| `src/renderers/export/SvgExporter.ts` | Frame-aware SVG viewBox and cell filtering |
+| `src/renderers/export/AnimatedExportRenderer.ts` | Frame-aware rendering |
+| `src/components/canvas/CanvasPanel.tsx` | Frame interaction; lasso interaction; overlays; action bar |
+| `src/components/export/ExportPanel.tsx` | Pass frameConfig + cellColors to ExportConfig |
+| `src/components/controls/ControlsPanel.tsx` | Add Frame section (above Export) |
+
+### Step Checklist
+
+- [ ] Step 1: `src/store/slices/frame.ts` — FrameConfig, FrameSlice, FRAME_DEFAULTS, resetFrameToGrid
+- [ ] Step 2: `src/store/slices/lasso.ts` — LassoSlice: toolMode, lassoSelectedCells, cellColors, actions
+- [ ] Step 3: `src/components/canvas/lasso.ts` — pointInPolygon (ray casting) + computeLassoSelection (with bounding-box pre-check)
+- [ ] Step 4: `src/store/index.ts` — wire FrameSlice + LassoSlice; update savePreset/loadPreset
+- [ ] Step 5: `src/store/slices/preset.ts` — add frame?, cellColors? to Preset
+- [ ] Step 6: `src/renderers/standard/CanvasRenderer.ts` — cellColors override, lassoSelectedCells highlight, 2 new params
+- [ ] Step 7: `src/renderers/performance/PixiRenderer.ts` — cellColors in PixiFrameState, apply override when setting tint
+- [ ] Step 8: `src/renderers/export/ExportRenderer.ts` — frameConfig + cellColors in ExportConfig; frame filtering + offset
+- [ ] Step 9: `src/renderers/export/SvgExporter.ts` — frame-aware SVG
+- [ ] Step 10: `src/renderers/export/AnimatedExportRenderer.ts` — frame-aware animated export
+- [ ] Step 11: `src/components/canvas/CanvasPanel.tsx` — frame interaction (move + 8 handles), lasso interaction, overlays, marching ants, action bar, lasso toggle button
+- [ ] Step 12: `src/components/export/ExportPanel.tsx` — pass frameConfig + cellColors to ExportConfig
+- [ ] Step 13: `src/components/controls/FrameControls.tsx` — new component
+- [ ] Step 14: `src/components/controls/ControlsPanel.tsx` — add Frame section
+- [ ] Step 15: `npx tsc -p tsconfig.app.json --noEmit` — zero new errors
+- [ ] Step 16: `npx vitest run` — all tests pass
+
+### Acceptance Checks
+**Frame System**
+- [ ] Frame renders as a visible boundary on the canvas
+- [ ] Outside area shows subtle darkened overlay
+- [ ] Frame moves correctly by dragging its border
+- [ ] Frame resizes correctly via all 8 handles
+- [ ] Frame handles appear on hover
+- [ ] Frame works correctly through zoom and pan
+- [ ] Frame snaps to cell boundaries when snap is enabled
+- [ ] Reset to grid restores frame to full grid bounds
+- [ ] Frame visible toggle works correctly
+- [ ] SVG export clips to frame bounds exactly
+- [ ] PNG export clips to frame bounds exactly
+- [ ] Animated export clips to frame bounds correctly
+- [ ] Frame serialised and restored correctly in presets
+
+**Lasso Tool**
+- [ ] Lasso mode activates via toolbar button
+- [ ] Freeform path draws correctly while dragging
+- [ ] Path closes on mouse release
+- [ ] Correct cells selected — centres inside path only
+- [ ] Marching ants stroke renders on lasso path
+- [ ] Activate action sets selected cells to active
+- [ ] Erase action sets selected cells to inactive
+- [ ] Toggle action flips selected cell states
+- [ ] Apply Color action applies color override to selected cells
+- [ ] Shift + lasso adds to selection
+- [ ] Alt + lasso subtracts from selection
+- [ ] Escape exits lasso mode and clears selection
+- [ ] Lasso hit detection correct on 500×500 grid without lag
+- [ ] Lasso works correctly through zoom and pan
+
+**General**
+- [ ] tsc --noEmit passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 21: Repeat and Transform System
+
+### Steps
+- [ ] Step 1: src/core/repeat.ts — RepeatConfig, RepeatInstance, computeRepeat (6 modes)
+- [ ] Step 2: src/core/transform.ts — TransformConfig, computeTransform + computeNoise in field.ts
+- [ ] Step 3: src/store/slices/repeat.ts — RepeatSlice with defaults
+- [ ] Step 4: src/store/slices/transform.ts — TransformSlice with defaults
+- [ ] Step 5: src/store/index.ts — add RepeatSlice & TransformSlice to StoreState
+- [ ] Step 6: src/store/slices/preset.ts — add repeat/transform to Preset interface
+- [ ] Step 7: src/store/slices/template.ts — Template interface + Radial Burst + Row Echo templates
+- [ ] Step 8: src/renderers/standard/CanvasRenderer.ts — pool + computeRepeat/Transform wiring
+- [ ] Step 9: src/renderers/performance/PixiRenderer.ts — same pool + wiring
+- [ ] Step 10: src/renderers/export/ExportRenderer.ts — ExportConfig fields + loop
+- [ ] Step 11: src/renderers/export/SvgExporter.ts — loop over instances per cell
+- [ ] Step 12: src/renderers/export/AnimatedExportRenderer.ts — loop over instances per cell
+- [ ] Step 13: src/components/canvas/CanvasPanel.tsx — noiseValuesRef + pass params to renderers
+- [ ] Step 14: src/components/controls/RepeatControls.tsx — new component
+- [ ] Step 15: src/components/controls/TransformControls.tsx — new component
+- [ ] Step 16: src/components/controls/ControlsPanel.tsx — add Repeat + Transform sections
+- [ ] Step 17: src/components/export/ExportPanel.tsx — wire repeat/transform
+- [ ] Step 18: npx tsc -p tsconfig.app.json --noEmit — zero new errors
+- [ ] Step 19: npx vitest run — all tests pass
+
+### Acceptance Checks
+- [ ] Repeat mode none: identical output to before (no regression)
+- [ ] Row/Column/Radial/Ring/Diagonal modes render correctly
+- [ ] repeat_count, repeat_spacing, repeat_offset controls work
+- [ ] Scale/Rotation/Opacity/Length/Thickness/Color/Offset transforms work
+- [ ] SVG export has multiple elements per cell when repeat ≠ none
+- [ ] PNG export matches canvas preview
+- [ ] Radial Burst + Row Echo templates look correct
+- [ ] Preset round-trip includes repeat + transform config
+- [ ] tsc passes clean, no console errors
+
+---
+
+## Phase 9: Color and Effects — COMPLETE ✓
+
+## Phase 10: Flow Fields, Attractors, and Cell Gap — COMPLETE ✓
+
+## Phase 11: Masks from Text and Logo — COMPLETE ✓
+
+## Phase 12: Performance Renderer (PixiJS) — COMPLETE ✓
+
+---
+
+## Phase 13: Export v1 (Static) — PLAN
+
+### What this phase builds
+Static export of the current grid state to SVG and PNG. SVG uses native vector
+primitives (no canvas involved). PNG renders to an offscreen canvas at target
+resolution × scale multiplier. Both share the same mark/size/color resolution
+logic from `src/core/`. Export UI lives in the existing ExportPanel stub at the
+bottom of the right panel.
+
+---
+
+### Architecture
+
+**No new store slices.** ExportPanel reads all state via `useStore.getState()`
+at export time. Field values are computed fresh (export is user-initiated, not
+per-frame).
+
+**Files to create:**
+- `src/renderers/export/ExportRenderer.ts` — `ExportConfig` interface + `renderToCanvas()`
+- `src/renderers/export/SvgExporter.ts` — `exportToSvg()`
+
+**Files to replace:**
+- `src/components/export/ExportPanel.tsx` — replace stub with full UI
+
+---
+
+### ExportConfig interface (defined in ExportRenderer.ts)
+
+```ts
+interface ExportConfig {
+  cells: Cell[];
+  activeCells: Record<string, boolean>;
+  rows: number;
+  cols: number;
+  // Mark
+  markType: MarkType;
+  rotation: number;
+  opacity: number;
+  markOptions: DashOptions;
+  sizeMode: SizeMode;
+  sizeConfig: SizeConfig;
+  dashLengthMode: DashMode;
+  dashLengthConfig: DashMappingConfig;
+  dashThicknessMode: DashMode;
+  dashThicknessConfig: DashMappingConfig;
+  // Field
+  fieldValues: Float32Array;
+  fieldType: FieldType;
+  // Color
+  backgroundColor: string;
+  colorMode: ColorMappingMode;
+  primaryColor: string;
+  gradient: GradientStop[];
+  paletteStops: string[];
+  // Cell gap
+  rowGap: number;
+  colGap: number;
+  // Options
+  backgroundMode: 'solid' | 'transparent';
+}
+```
+
+---
+
+### Coordinate system
+
+Grid is rendered fit-to-canvas centered:
+```
+baseCellSize = Math.min(widthPx / cols, heightPx / rows)
+gridW = cols * baseCellSize
+gridH = rows * baseCellSize
+offsetX = (widthPx - gridW) / 2
+offsetY = (heightPx - gridH) / 2
+```
+
+**PNG at scale N**: canvas = `widthPx*N × heightPx*N`, apply `ctx.scale(scale, scale)`
+before drawing — all coordinates/sizes/gaps scale automatically.
+
+**SVG**: always uses widthPx × heightPx (vector, inherently scalable).
+Cells use `baseCellSize` computed from widthPx/heightPx.
+
+---
+
+### PNG ExportRenderer
+
+`renderToCanvas(cfg: ExportConfig, widthPx: number, heightPx: number, scale: number): HTMLCanvasElement`
+
+1. `canvas.width = widthPx * scale`, `canvas.height = heightPx * scale`
+2. `ctx.scale(scale, scale)` — all downstream coords are 1× units
+3. If `backgroundMode === 'solid'`: fill full canvas with `cfg.backgroundColor`
+4. Compute `baseCellSize`, `offsetX`, `offsetY`
+5. Per-cell loop (active only — no inactive stroke in export):
+   - Same logic as CanvasRenderer: `resolveSize`, `resolveMapping`, `resolveColor`
+   - No animation (static snapshot — `isPlaying` = false)
+   - Flow-noise rotation: `fieldVal * 360` when `fieldType === 'flow-noise'`
+   - Calls `drawMark(ctx, ...)` — the same pure function as the live renderer
+6. Return canvas
+
+PNG download: `canvas.toBlob('image/png')` → object URL → trigger `<a>` download.
+Never `toDataURL` (memory spike rule).
+
+---
+
+### SVG Exporter
+
+`exportToSvg(cfg: ExportConfig, widthPx: number, heightPx: number): string`
+
+Builds SVG string — no library. All marks use `transform="translate(cx,cy) rotate(deg)"`
+with shape coordinates relative to 0,0. Never bake transforms into coordinates.
+
+Mark → SVG primitive mapping (all 5 current MarkTypes):
+- `dot`      → `<circle r="size/2" fill="color" opacity="op" transform="translate(cx,cy)"/>`
+- `pixel`    → `<rect x="-h" y="-h" width="size" height="size" fill="color" opacity="op" transform="translate(cx,cy) rotate(rot)"/>`
+- `dash`     → `<line x1="-len/2" y1="0" x2="len/2" y2="0" stroke="color" stroke-width="th" stroke-linecap="cap" opacity="op" transform="translate(cx,cy) rotate(rot)"/>`
+- `triangle` → `<polygon points="0,-r 0.866r,0.5r -0.866r,0.5r" fill="color" opacity="op" transform="translate(cx,cy) rotate(rot)"/>`
+- `diamond`  → `<polygon points="0,-h h,0 0,h -h,0" fill="color" opacity="op" transform="translate(cx,cy) rotate(rot)"/>`
+
+Note: `hexagon` is listed in the spec but not yet in `MarkType` — not implemented here.
+
+SVG download: `new Blob([svgString], { type: 'image/svg+xml' })` → download.
+
+---
+
+### ExportPanel UI
+
+Local state:
+- `format: 'svg' | 'png'` — default 'svg'
+- `widthPx: number` — default 1500
+- `heightPx: number` — computed from grid ratio: `Math.round(1500 * rows / cols)`
+- `locked: boolean` — true (aspect ratio locked by default)
+- `scale: 1 | 2 | 3 | 4` — default 1 (PNG only)
+- `bgMode: 'solid' | 'transparent'` — default 'solid'
+- `loading: boolean` — false
+
+Export button handler:
+1. `loading = true`
+2. `const s = useStore.getState()`
+3. `const cells = generateGrid(s.rows, s.cols, 1)` — use cellSize=1, positions are normalized
+4. Wait — actually generateGrid produces pixel coordinates. Use a neutral cellSize=1:
+   `generateGrid(s.rows, s.cols, 1)` gives nx/ny but x/y in cell units (fine for field)
+5. `const fieldValues = computeField(cells, { fieldType, origin, modifiers, flowNoise, attractors })`
+6. Build ExportConfig from store state
+7. If SVG: `exportToSvg(cfg, widthPx, heightPx)` → blob → download
+8. If PNG: `renderToCanvas(cfg, widthPx, heightPx, scale)` → `.toBlob()` → download
+9. `loading = false`
+
+Aspect ratio: ratio = `cols / rows`. On width change: `heightPx = Math.round(widthPx / ratio)`.
+On height change: `widthPx = Math.round(heightPx * ratio)`.
+
+Preview indicator: `"Output: ${finalW} × ${finalH}px"` where:
+- SVG: `finalW = widthPx`, `finalH = heightPx`
+- PNG: `finalW = widthPx * scale`, `finalH = heightPx * scale`
+
+---
+
+### Steps
+
+- [ ] **1. Create `src/renderers/export/ExportRenderer.ts`**
+      — `ExportConfig` interface, `renderToCanvas()` pure function
+- [ ] **2. Create `src/renderers/export/SvgExporter.ts`**
+      — `exportToSvg()` pure function, all 5 mark types, no SVG library
+- [ ] **3. Replace `src/components/export/ExportPanel.tsx`**
+      — full UI: format selector, width/height inputs, lock, bg mode, scale,
+        export button with loading state, preview indicator
+- [ ] **4. `tsc --noEmit` + `npm test`** — 0 errors, 80/80 tests
+
+---
+
+### Acceptance Checks
+- [ ] SVG export downloads a valid .svg file
+- [ ] SVG uses correct primitives per mark type
+- [ ] SVG transforms are attributes — coordinates not baked in
+- [ ] SVG stays crisp at 4000px+ in browser
+- [ ] SVG solid background renders correctly
+- [ ] SVG transparent background has no background rect
+- [ ] PNG export downloads a valid .png file
+- [ ] PNG is sharp at 1500px (1×)
+- [ ] PNG is sharp at 3000px (2×)
+- [ ] PNG is sharp at 6000px (4×)
+- [ ] PNG solid background renders correctly
+- [ ] PNG transparent background is correctly transparent
+- [ ] Scale multiplier correctly scales all coordinates and sizes
+- [ ] Cell gap correctly scaled in PNG export
+- [ ] Aspect ratio lock correctly recalculates dimensions
+- [ ] Export preview shows correct final pixel dimensions
+- [ ] Export button shows loading state during render
+- [ ] Export section in right panel, not a modal
+- [ ] tsc --noEmit passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ untouched
+
+---
+
+## Phase 12: Performance Renderer (PixiJS) — PLAN
+
+### What this phase builds
+When `cellCount > PERFORMANCE_THRESHOLD` (10,000), the renderer auto-switches from Canvas 2D to PixiJS (WebGL). The user can also manually toggle via the Renderer Mode indicator. All existing state (grid, marks, field, motion, color, gap) is preserved across switches. The same `drawMark` pure function drives both renderers — PixiJS uses it via offscreen canvas textures.
+
+---
+
+### Architecture decisions
+
+**Dynamic import (CRITICAL)**
+- `pixi.js` installed as a regular dep but ONLY imported via `const PIXI = await import('pixi.js')` inside `PixiRenderer.ts` — never at module top-level, never in the main bundle
+- `PixiRenderer` class init is async; `CanvasPanel` lazily creates it on first Performance mode activation
+
+**PixiRenderer class** — `src/renderers/performance/PixiRenderer.ts`
+- `async init(host: HTMLElement, width: number, height: number)` — awaits `import('pixi.js')`, awaits `app.init(...)`, appends `app.canvas` into host div
+- `resize(width: number, height: number)` — calls `app.renderer.resize(...)`
+- `updateFrame(cells, activeCells, fieldValues, delayValues, elapsed, state, offsetX, offsetY, svScale, svOffsetX, svOffsetY)` — per-frame sprite update
+- `destroy()` — calls `app.destroy(true, { children: true })`, clears all refs
+
+**Viewport**: `app.stage.scale.set(svScale)` + `app.stage.position.set(svOffsetX, svOffsetY)` each frame — sprites live in grid-space coords (no transform math per sprite)
+
+**Texture cache**: `Map<string, Texture>` keyed by `${markType}|${cellSize}|${rotation}|${len}|${thickness}|${cap}` — one offscreen canvas per key, drawn with `drawMark` in white (tinted later), converted to PixiJS Texture. Cache is invalidated when mark-config key changes (checked at start of `updateFrame`).
+
+**Sprite pool**: one `PIXI.Sprite` per cell, created after `app.init`. If cell count grows (grid resize), new sprites are added; if it shrinks, excess sprites are hidden. Pool lives on the stage as children of a `PIXI.Container`.
+
+**Per-frame sprite update (no allocations)**:
+- `sprite.visible = activeCells[cell.id] === true`
+- `sprite.x = offsetX + col * cellSize`
+- `sprite.y = offsetY + row * cellSize`
+- `sprite.scale.set(resolvedSize)` — `resolveSize(fieldVal, sizeMode, sizeConfig)` then animation multiplier
+- `sprite.rotation = rotation * DEG2RAD` — or `fieldVal * TWO_PI` for flow-noise
+- `sprite.alpha = resolvedOpacity * animation factor`
+- `sprite.tint = parseInt(resolvedColor.slice(1), 16)` — `resolveColor(...)` for color mapping
+
+**Animation**: same delay/phase/easing formula as Standard renderer — `phase = ((elapsed - delay) / duration) % 1`, `easing = applyEasing(phase, easingType)`, scale/alpha factors per `animationType`
+
+**Cell gap**: sprite positioned at `offsetX + col * cellSize`, mark is drawn at `(cellSize - colGap) / cellSize` scale fraction — same drawable-area logic as Standard renderer
+
+**Renderer switching in CanvasPanel**:
+- New `<div ref={pixiHostRef} className="absolute inset-0 pointer-events-none" />` — DOM position: before the standard canvas
+- Standard canvas: last in DOM (always on top for pointer events); gets `invisible` Tailwind class in Performance mode (`visibility: hidden` keeps events active)
+- `useStore((s) => s.rendererMode)` as React selector — drives canvas visibility class
+- `useEffect` subscribes to rendererMode changes:
+  - `standard → performance`: create `PixiRenderer`, call `init(pixiHostRef.current, w, h)`, build sprite pool
+  - `performance → standard`: call `pixiRenderer.destroy()`, clear ref
+- ResizeObserver: also calls `pixiRenderer?.resize(w, h)` when size changes
+- rAF loop:
+  - Always: update elapsed, update smoothVpRef (deceleration lerp)
+  - Standard: call `renderStandard(...)` as before
+  - Performance: skip renderStandard; call `pixiRenderer.updateFrame(...)` then `app.renderer.render(app.stage)`
+
+**Renderer indicator** — `RendererIndicator.tsx`:
+- Becomes a `<button>` that calls `setRendererMode(current === 'performance' ? 'standard' : 'performance')`
+- Shows "⚡ Performance" (amber) or "Standard" (muted)
+- Shows `(auto)` sub-label when cellCount > threshold
+
+**Effects in Performance mode**: already handled — `canvasRef.current.style.filter = 'none'` when `rendererMode === 'performance'`. PixiJS canvas not affected by CSS filter. `effectsDisabledForPerf` flag already in store.
+
+---
+
+### Steps
+
+- [ ] **1. `npm install pixi.js`**
+- [ ] **2. Create `src/renderers/performance/PixiRenderer.ts`** — async init, texture cache, sprite pool, updateFrame, destroy, resize
+- [ ] **3. Update `CanvasPanel.tsx`** — pixiHostRef div, rendererMode selector, switching useEffect, rAF changes, ResizeObserver update
+- [ ] **4. Update `RendererIndicator.tsx`** — clickable toggle, amber Performance style, (auto) label
+- [ ] **5. `vite build --report`** — confirm `pixi.js` absent from main bundle chunk
+- [ ] **6. `tsc --noEmit` + tests** — clean build, 80/80 tests
+
+---
+
+### Acceptance Checks
+- [ ] PixiJS absent from main bundle (vite build --report)
+- [ ] Auto-switch triggers at cellCount > 10,000
+- [ ] Manual toggle via Renderer Mode indicator works
+- [ ] Switching preserves all current state (grid, marks, field, motion, color)
+- [ ] No visible flash or layout jump on switch
+- [ ] 200×200 grid (40k cells) runs at 60fps in Performance mode
+- [ ] All 5 mark types render correctly in Performance mode
+- [ ] Field-mapped size, rotation, opacity all work
+- [ ] Motion animations (pulse, ripple, wave, sweep, glow, spiral) work
+- [ ] Cell gap respected in Performance mode
+- [ ] Effects disabled in Performance mode with `effectsDisabledForPerf` set
+- [ ] Switching back to Standard restores effects
+- [ ] Renderer Mode indicator shows correct state at all times
+- [ ] PixiJS application destroys cleanly on switch to Standard
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ untouched
+
+---
+
+## Phase 11: Masks from Text and Logo — PLAN
+
+### What this phase builds
+Users can stamp a cell activation pattern onto the grid by typing text or uploading an image. The system renders the text/image to an offscreen canvas, samples pixels per cell, and activates the cells that fall within the shape.
+
+### Architecture decisions
+
+- **`src/core/mask.ts`** — two pure-ish functions (use canvas API, no React/DOM):
+  - `generateTextMask(text, fontFamily, rows, cols, cellSize, threshold): string[]`
+  - `generateImageMask(img: HTMLImageElement, rows, cols, cellSize, threshold, invert): string[]`
+  - Both create a `document.createElement('canvas')` sized `cols*cellSize × rows*cellSize`, render to it, read `ImageData`, sample center pixel of each cell
+  - Text: black text on white bg, auto-size to fit grid with padding; cell is "in" if luminance < threshold
+  - Image: drawn scaled-to-fit; alpha < 128 → skip; cell is "in" if luminance < threshold (or inverted)
+  - Return array of `cellId(r, c)` strings
+
+- **Result feeds `activateCells(ids)`** — sets `activeCells` in the grid slice (same as Activate All)
+- **Apply modes**: Replace (default), Add, Subtract — three pills above the Apply button
+- **No maskedCells involved** — `maskedCells` (the render-layer mask) is a separate system
+
+- **`src/components/controls/MaskControls.tsx`**:
+  - Tab selector: **Text** | **Image**
+  - Text tab: textarea input, font pills (Sans / Serif / Mono / Display), threshold slider 0..255, Apply button
+  - Image tab: file input (`accept="image/*"`), thumbnail preview, threshold slider, Invert toggle, Apply button
+  - Apply mode pills: Replace | Add | Subtract
+  - Error/loading state handling (file read failure, no text entered)
+  - Uses `activateCells`, `activateAll`, `deactivateCells` from store
+
+- **`src/components/controls/ControlsPanel.tsx`** — replace Mask placeholder with `<MaskControls />`
+- No new store slices needed — uses existing grid actions
+- No new tests (canvas API not available in vitest/jsdom without mocking)
+
+### Steps
+
+- [ ] **1. Implement `src/core/mask.ts`** — `generateTextMask` and `generateImageMask`
+- [ ] **2. Create `src/components/controls/MaskControls.tsx`** — Text tab, Image tab, Apply mode, error states
+- [ ] **3. Update `src/components/controls/ControlsPanel.tsx`** — wire in `<MaskControls />`
+- [ ] **4. `tsc --noEmit` + tests**
+
+### Acceptance Checks
+- [ ] Type text, click Apply (Replace) → active cells form the text silhouette
+- [ ] Add mode → text cells added to existing active set
+- [ ] Subtract mode → text cells removed from existing active set
+- [ ] Threshold slider changes which cells are included (visible effect on sparse/dense text)
+- [ ] Font changes visibly alter the shape
+- [ ] Upload a PNG logo → cells within the logo shape activate
+- [ ] Upload a JPEG logo → works (luminance-based, no alpha)
+- [ ] Invert toggle flips which side activates
+- [ ] Large image on small grid → still works (image scales to fit)
+- [ ] Empty text input → Apply is disabled or no-ops
+- [ ] `tsc --noEmit` passes
+- [ ] All .md files untouched
+
+### Architecture decisions
+
+- `ColorMappingMode` renamed from `'solid' | 'field-gradient' | 'custom'` → `'solid' | 'field-gradient' | 'palette-steps'`
+- `paletteStops: string[]` added to color slice (hex array, max 8)
+- Effects (`glowEnabled`, `glowStrength`, `blurAmount`) live in the color slice
+- `effectsDisabledForPerf: boolean` tracks when performance mode forces effects off
+- **CSS filter only** for glow/blur — applied to the canvas element via `useEffect` + subscribe, never set inside rAF
+- `resolveColor` is a pure function in `src/core/color.ts` — called per active cell in the render loop
+- `drawMark` gains a `color: string` parameter (replaces hardcoded `MARK_COLOR`)
+- `renderStandard` gains color config params; uses `backgroundColor` for the background fill
+- `CanvasPanel` subscribes to glow/blur/rendererMode to update `canvasRef.current.style.filter`
+- Preset `PresetColorConfig` gains optional `paletteStops`, `glowEnabled`, `glowStrength`, `blurAmount` (optional = backward compat)
+- Color picker UI: styled native `<input type="color">` + hex text input (no external library)
+- Palette stop reorder: up/down buttons (no drag, keep it simple)
+
+### Tasks
+
+- [ ] **1. Extend `src/store/slices/color.ts`** — add `paletteStops`, `glowEnabled`, `glowStrength`, `blurAmount`, `effectsDisabledForPerf`; add new setters; update `colorDefaults`
+- [ ] **2. Update `src/store/slices/preset.ts`** — add optional fields to `PresetColorConfig` (`paletteStops?`, `glowEnabled?`, `glowStrength?`, `blurAmount?`)
+- [ ] **3. Create `src/core/color.ts`** — `lerpColor(a, b, t)` (RGB lerp), `resolveColor(mode, fieldValue, primaryColor, gradient, paletteStops)` pure functions
+- [ ] **4. Update `src/core/marks.ts`** — add `color: string` parameter to `drawMark`, remove hardcoded `MARK_COLOR`
+- [ ] **5. Update `src/renderers/standard/CanvasRenderer.ts`** — accept `backgroundColor`, `colorMode`, `primaryColor`, `gradient`, `paletteStops`; call `resolveColor` per active cell; pass color to `drawMark`; use `backgroundColor` for background fill
+- [ ] **6. Update `src/store/index.ts`** — add new color setters; update `savePreset` and `loadPreset` to include `paletteStops`, `glowEnabled`, `glowStrength`, `blurAmount`
+- [ ] **7. Update `src/components/canvas/CanvasPanel.tsx`** — pass color config to `renderStandard`; add `useEffect` subscribe to update `canvas.style.filter` from glow/blur/rendererMode
+- [ ] **8. Create `src/components/controls/ColorControls.tsx`** — mode selector (Solid / Gradient / Palette); primary + background color pickers; gradient start/end; palette stop list (add/remove/reorder); Effects section (glow toggle + strength, blur slider); perf mode warning
+- [ ] **9. Update `src/components/controls/ControlsPanel.tsx`** — replace Color placeholder with `<ColorControls />`
+- [ ] **10. Run `tsc --noEmit` and verify 80/80 tests**
+
+### Acceptance Checks
+- [ ] Solid color mode: all marks render in primary color, background fills correctly
+- [ ] Field-gradient mode: smooth RGB color interpolation across the grid
+- [ ] Field-gradient responds live to field value changes
+- [ ] Palette-steps mode: discrete color bands visible
+- [ ] Add/remove/reorder palette stops works
+- [ ] Glow visible; strength slider controls intensity
+- [ ] Blur visible; amount slider controls softness
+- [ ] Glow + blur applied via CSS filter (confirmed in DevTools)
+- [ ] Performance mode disables effects with warning message in UI
+- [ ] Switching back to Standard mode restores effect values
+- [ ] Color controls show/hide correctly per mode
+- [ ] tsc --noEmit passes clean
+- [ ] 80/80 tests pass
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ untouched
+
+---
+
 ## Completed — Phase 1: Core Grid and Cell Construction ✓
 
 ### Architecture decisions made in planning
@@ -129,3 +698,3855 @@ _Tasks identified but not yet scheduled._
 ## Completed Sessions
 
 - Phase 0 — Project Setup and Guardrails ✓
+- Phase 1 — Core Grid and Cell Construction ✓
+- Phase 2 — Mark Rendering v1 ✓
+- Phase 3 — Mark Size System ✓
+- Phase 4 — Field Engine v1 ✓
+- Phase 5 — Motion Engine v1 ✓
+
+---
+
+## Current Session — Phase 6 Update: Full Input Coverage
+
+### What changed from initial implementation
+
+The first Phase 6 pass wired the viewport transform and basic zoom/pan correctly, but the wheel handler was wrong (zoomed on ALL wheel events instead of discriminating `ctrlKey`). The updated spec adds three more requirements:
+
+1. **Wheel disambiguation** — `ctrlKey === true` → zoom; `ctrlKey === false` → pan
+2. **Trackpad two-finger scroll** → pan (1:1 with deltaX/deltaY)
+3. **Middle mouse button drag** → pan
+4. **Pinch sensitivity** — `deltaMode`-aware so trackpad pinch and ctrl+scroll both feel natural
+
+### Architecture decisions
+
+- **Wheel handler rewrite** — one `onWheel` handler handles everything:
+  ```ts
+  if (e.ctrlKey) {
+    // zoom — pinch OR ctrl+scroll
+    let factor: number;
+    if (e.deltaMode === 0) {
+      // Trackpad pinch (pixel deltas, small) — smooth exponential
+      factor = Math.exp(-e.deltaY * 0.003);
+    } else {
+      // Mouse ctrl+scroll (line/page deltas, large) — fixed step
+      factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    }
+    applyZoom(vp.scale * factor, mouseX, mouseY);
+  } else {
+    // Pan — two-finger scroll OR plain mouse scroll
+    vp.offsetX -= e.deltaX;
+    vp.offsetY -= e.deltaY;
+  }
+  ```
+- **Middle mouse button** — handled in existing `onPointerDown` via `e.button === 1`. Sets `isPanningRef.current = true` same as spacebar pan. `onPointerMove` and `onPointerUp` already handle panning correctly via the ref.
+- **`isPanning` React state** — add `const [isPanning, setIsPanning] = useState(false)` for the grabbing cursor. Set to `true` when pan starts (space+drag OR middle button), `false` when pan ends. Keeps cursor responsive without rAF involvement.
+- **`e.preventDefault()`** — already called for all wheel events (passive:false listener). This correctly stops browser pinch-zoom and page scroll.
+- **No changes to renderer or store** — all changes are in `CanvasPanel.tsx` only.
+
+### Files to modify
+
+| File | Change |
+|------|--------|
+| `src/components/canvas/CanvasPanel.tsx` | Rewrite wheel handler (ctrlKey discrimination, deltaMode sensitivity), add middle button pan in onPointerDown, add `isPanning` state for cursor |
+
+---
+
+### Step 1 — Rewrite wheel handler in CanvasPanel.tsx
+
+Replace the existing `onWheel` useEffect handler with:
+```ts
+const onWheel = (e: WheelEvent) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const mouseX = e.clientX - rect.left;
+  const mouseY = e.clientY - rect.top;
+  const vp = viewportRef.current;
+
+  if (e.ctrlKey) {
+    // Zoom: trackpad pinch (ctrlKey=true, deltaMode=0) or mouse ctrl+wheel
+    const factor = e.deltaMode === 0
+      ? Math.exp(-e.deltaY * 0.003)   // trackpad pinch — smooth
+      : e.deltaY < 0 ? 1.1 : 1 / 1.1; // mouse ctrl+scroll — fixed step
+    applyZoom(vp.scale * factor, mouseX, mouseY);
+  } else {
+    // Pan: trackpad two-finger scroll or plain mouse scroll
+    vp.offsetX -= e.deltaX;
+    vp.offsetY -= e.deltaY;
+  }
+};
+```
+
+- [ ] `ctrlKey` check is the ONLY zoom/pan discriminator
+- [ ] `deltaMode === 0` → exponential smooth factor; else → fixed step
+- [ ] No-ctrlKey path pans using both `deltaX` AND `deltaY` (for horizontal two-finger scroll)
+- [ ] `preventDefault()` already in place (passive:false listener)
+
+---
+
+### Step 2 — Add middle mouse button pan
+
+In `onPointerDown`, add before spacebar check:
+```ts
+if (e.button === 1) {
+  // Middle mouse button — start pan
+  canvasRef.current?.setPointerCapture(e.pointerId);
+  isPanningRef.current = true;
+  setIsPanning(true);
+  panStartScreenRef.current = pos;
+  panStartVpRef.current = { offsetX: viewportRef.current.offsetX, offsetY: viewportRef.current.offsetY };
+  return;
+}
+```
+
+- [ ] `e.button === 1` checked before spacebar and before origin-set mode
+- [ ] Uses same `isPanningRef` → existing `onPointerMove` and `onPointerUp` handle pan movement automatically
+
+---
+
+### Step 3 — Add `isPanning` state for cursor
+
+- [ ] Add `const [isPanning, setIsPanning] = useState(false)`
+- [ ] Set `setIsPanning(true)` when pan starts (spacebar+drag AND middle button)
+- [ ] Set `setIsPanning(false)` when pan ends (onPointerUp, onPointerCancel)
+- [ ] Cursor logic:
+  ```ts
+  let cursorClass = 'cursor-crosshair';
+  if (isSettingOrigin)      cursorClass = 'cursor-cell ring-1 ring-inset ring-amber-500/40';
+  else if (isPanning)       cursorClass = 'cursor-grabbing';
+  else if (spaceHeld)       cursorClass = 'cursor-grab';
+  ```
+
+---
+
+### Step 4 — TypeScript check
+
+- [ ] `npx tsc --noEmit` — zero errors
+- [ ] `npm test` — all 80 tests still pass
+
+---
+
+### Acceptance Checks — Phase 6 (full)
+
+- [ ] Zoom slider zooms correctly centred on canvas centre
+- [ ] Mouse ctrl+wheel zoom centres on cursor position
+- [ ] Trackpad pinch-to-zoom works smoothly and feels natural
+- [ ] Pinch zoom does NOT trigger browser page zoom
+- [ ] Spacebar + drag pans smoothly; cursor = grab → grabbing
+- [ ] Middle mouse button drag pans correctly; cursor = grabbing
+- [ ] Trackpad two-finger scroll pans 1:1 with finger movement (horizontal + vertical)
+- [ ] Two-finger scroll does NOT scroll the page
+- [ ] Plain mouse wheel (no ctrl) pans vertically
+- [ ] Pan and zoom do not interfere with each other
+- [ ] Click-to-toggle works correctly after zoom and pan
+- [ ] Drag selection works correctly after zoom and pan
+- [ ] Custom field origin click works correctly after zoom and pan
+- [ ] Reset View returns to 1× at offsetX/Y = 0
+- [ ] Fit to Canvas shows the full grid with ~40px padding
+- [ ] `tsc --noEmit` clean, `npm test` 80/80
+
+---
+
+## Previous Phase 6 Plan (Completed)
+
+### What this phase builds
+
+A viewport transform system. All canvas draw calls go through `ctx.setTransform(scale, 0, 0, scale, vpOffsetX, vpOffsetY)` each frame. Users can zoom with the scroll wheel (cursor-centred), pan with spacebar+drag, zoom with a slider, reset to 1×, and fit the grid into view. All existing interactions (click-toggle, drag-select, field origin click) map correctly through the transform.
+
+### Architecture decisions
+
+- **Viewport state** — `viewportRef = useRef({ scale: 1, offsetX: 0, offsetY: 0 })` in CanvasPanel. Never React state, never Zustand. rAF reads it synchronously every frame.
+- **Display scale** — `const [displayScale, setDisplayScale] = useState(1)` in CanvasPanel. Only updated on user action (slider, wheel, reset, fit). Not from rAF. Used solely to display the zoom % in the overlay and bind the slider.
+- **`offsetXRef` / `offsetYRef` unchanged** — these remain the "grid centering offsets". The viewport transform maps grid space → screen space on top.
+- **Renderer** — `renderStandard` receives `vpScale, vpOffsetX, vpOffsetY`. Identity clear → setTransform for grid → identity reset before selection rect.
+- **Coord mapping** — `toGrid(sx, sy)` inline helper in CanvasPanel. Applied before all hit tests.
+- **ViewportControls** — overlay at bottom-left of canvas with slider, `−`/`+`, Fit, Reset.
+
+---
+
+## Current Session — Phase 6: Zoom, Pan, Fit
+
+### What this phase builds
+
+A viewport transform system. All canvas draw calls go through `ctx.setTransform(scale, 0, 0, scale, vpOffsetX, vpOffsetY)` each frame. Users can zoom with the scroll wheel (cursor-centred), pan with spacebar+drag, zoom with a slider, reset to 1×, and fit the grid into view. All existing interactions (click-toggle, drag-select, field origin click) map correctly through the transform.
+
+### Architecture decisions
+
+- **Viewport state** — `viewportRef = useRef({ scale: 1, offsetX: 0, offsetY: 0 })` in CanvasPanel. Never React state, never Zustand. rAF reads it synchronously every frame.
+- **Display scale** — `const [displayScale, setDisplayScale] = useState(1)` in CanvasPanel. Only updated on user action (slider, wheel, reset, fit). Not from rAF. Used solely to display the zoom % in the overlay and bind the slider.
+- **`offsetXRef` / `offsetYRef` unchanged** — these remain the "grid centering offsets" (computed from `canvas.width`, `cols`, `cellSize`). They are drawn in grid space. The viewport transform then maps grid space → screen space. No need to fold them into the viewport.
+- **Renderer change** — `renderStandard` receives 3 new tail params: `vpScale, vpOffsetX, vpOffsetY`. Render sequence:
+  1. `ctx.setTransform(1,0,0,1,0,0)` — identity
+  2. Fill background and clear (full canvas, screen space)
+  3. `ctx.setTransform(vpScale,0,0,vpScale,vpOffsetX,vpOffsetY)` — grid space
+  4. Draw all cells
+  5. `ctx.setTransform(1,0,0,1,0,0)` — identity again
+  6. Draw selection rectangle (screen space — uses raw mouse coords)
+- **Coord mapping helper** — `toGrid(sx, sy)` inline in CanvasPanel: `{ x: (sx - vp.offsetX) / vp.scale, y: (sy - vp.offsetY) / vp.scale }`. Applied before every call to `getCellAt`, `getCellsInRect`, and the field-origin click computation. `offsetXRef/Y` are passed through unchanged.
+- **Zoom: slider** — range 0.1–10, step 0.01, default 1. Zoom centred on canvas centre. Formula:
+  ```
+  cx = canvas.width / 2
+  cy = canvas.height / 2
+  vp.offsetX = cx - (cx - vp.offsetX) * (newScale / vp.scale)
+  vp.offsetY = cy - (cy - vp.offsetY) * (newScale / vp.scale)
+  vp.scale   = newScale
+  ```
+- **Zoom: mouse wheel** — `onWheel` on the canvas element. Zoom centred on cursor. Formula:
+  ```
+  newScale   = clamp(vp.scale * factor, 0.1, 10)  // factor ~1.1 or 0.9
+  vp.offsetX = mouseX - (mouseX - vp.offsetX) * (newScale / vp.scale)
+  vp.offsetY = mouseY - (mouseY - vp.offsetY) * (newScale / vp.scale)
+  vp.scale   = newScale
+  ```
+  Call `e.preventDefault()` to suppress page scroll.
+- **Pan: spacebar + drag** — `isSpaceHeldRef = useRef(false)`. Global `keydown/keyup` listeners on `document`. When spacebar held: `onPointerDown` starts a pan (record mouse position + current vpOffset), `onPointerMove` updates `vp.offsetX/Y`, `onPointerUp` ends pan. Normal drag-select is blocked while spacebar held.
+- **Pan cursor** — canvas reads `isSpaceHeldRef.current` via a `useStore`-free React state `[isPanning, setIsPanning]` that is only updated on spacebar down/up. Canvas class switches between `cursor-grab`, `cursor-grabbing`, and `cursor-crosshair`.
+- **Reset View** — `vp.scale = 1; vp.offsetX = 0; vp.offsetY = 0; setDisplayScale(1)`.
+- **Fit to Canvas** — reads `rows, cols, cellSize` from store; reads `canvas.width/height` from canvasRef; reads current `offsetXRef/Y`. Formula:
+  ```ts
+  const padding = 40;
+  const gridW = cols * cellSize;
+  const gridH = rows * cellSize;
+  const fitScale = clamp(Math.min((canvas.width - padding*2) / gridW, (canvas.height - padding*2) / gridH), 0.1, 10);
+  vp.scale   = fitScale;
+  vp.offsetX = canvas.width/2  - (offsetXRef.current + gridW/2) * fitScale;
+  vp.offsetY = canvas.height/2 - (offsetYRef.current + gridH/2) * fitScale;
+  setDisplayScale(fitScale);
+  ```
+- **ViewportControls** — new component rendered as an absolute-positioned overlay inside CanvasPanel (bottom-left). Receives: `displayScale, onZoomChange, onReset, onFit` as props. Contains: zoom slider + scale label + Fit + Reset buttons.
+- **No new files in `src/core/`** — viewport is a canvas/interaction concern, not a computation engine concern.
+
+### Files to create / modify
+
+| File | Change |
+|------|--------|
+| `src/components/canvas/ViewportControls.tsx` | NEW — zoom slider, scale label, Fit, Reset |
+| `src/components/canvas/CanvasPanel.tsx` | viewport ref, display state, pan/zoom handlers, wheel event, spacebar listeners, coord mapping, fit/reset functions, pass vp to renderer |
+| `src/renderers/standard/CanvasRenderer.ts` | Add `vpScale, vpOffsetX, vpOffsetY` params; identity clear; setTransform for grid; identity reset before selection rect |
+
+---
+
+### Step 1 — Update `src/renderers/standard/CanvasRenderer.ts`
+
+Add 3 new tail params:
+```ts
+vpScale: number,
+vpOffsetX: number,
+vpOffsetY: number,
+```
+
+New render sequence:
+```ts
+// 1. Identity — clear full canvas
+ctx.setTransform(1, 0, 0, 1, 0, 0);
+ctx.fillStyle = COLOR_BG;
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+// 2. Viewport transform — grid drawing
+ctx.setTransform(vpScale, 0, 0, vpScale, vpOffsetX, vpOffsetY);
+
+// ... all cell drawing (inactive, pending, active) — unchanged ...
+
+// 3. Identity — screen-space overlays
+ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+// ... selection rectangle — uses raw screen coords, unchanged ...
+```
+
+- [ ] Background fill and clearRect move before setTransform (step 1)
+- [ ] Cell drawing loop unchanged — still uses `offsetX + cell.col * cellSize` etc.
+- [ ] Selection rect drawing unchanged — uses raw screen mouse coords
+- [ ] No allocation changes
+
+---
+
+### Step 2 — Update `src/components/canvas/CanvasPanel.tsx`
+
+**New refs and state:**
+```ts
+const viewportRef = useRef({ scale: 1, offsetX: 0, offsetY: 0 });
+const isSpaceHeldRef = useRef(false);
+const panStartScreenRef = useRef({ x: 0, y: 0 });
+const panStartVpRef = useRef({ offsetX: 0, offsetY: 0 });
+const [displayScale, setDisplayScale] = useState(1);
+const [spaceHeld, setSpaceHeld] = useState(false); // cursor only
+```
+
+**Coord mapping helper** (inline function, defined inside component):
+```ts
+function toGrid(sx: number, sy: number) {
+  const vp = viewportRef.current;
+  return { x: (sx - vp.offsetX) / vp.scale, y: (sy - vp.offsetY) / vp.scale };
+}
+```
+
+**Zoom helpers** (inline):
+```ts
+function applyZoom(newScale: number, pivotX: number, pivotY: number) {
+  const vp = viewportRef.current;
+  const clamped = Math.max(0.1, Math.min(10, newScale));
+  vp.offsetX = pivotX - (pivotX - vp.offsetX) * (clamped / vp.scale);
+  vp.offsetY = pivotY - (pivotY - vp.offsetY) * (clamped / vp.scale);
+  vp.scale = clamped;
+  setDisplayScale(clamped);
+}
+```
+
+**rAF loop change** — pass viewport to renderStandard:
+```ts
+const { scale, offsetX: vpOX, offsetY: vpOY } = viewportRef.current;
+renderStandard(...existingParams, scale, vpOX, vpOY);
+```
+
+**Pointer handler changes:**
+- `toGrid(pos.x, pos.y)` before all hit tests
+- In `onPointerDown`: check `isSpaceHeldRef.current` first — if true, start pan (record screen pos + vp offsets), return early (skip cell toggle setup)
+- In `onPointerMove`: if panning (spacebar + drag active), update vp.offsetX/Y from delta; else normal drag-select
+- `updatePending`: map start and end to grid space before calling getCellsInRect
+- Field origin click: already uses `(pos.x - offsetX) / (cols * cellSize)` — needs to use grid-space pos instead: `(toGrid(pos.x, pos.y).x - offsetXRef.current) / (cols * cellSize)` etc.
+
+**Wheel event:**
+```ts
+function onWheel(e: React.WheelEvent<HTMLCanvasElement>) {
+  e.preventDefault();
+  const pos = getCanvasPos(e as unknown as React.PointerEvent<HTMLCanvasElement>);
+  // Actually use e.clientX/Y minus rect
+  const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+  applyZoom(viewportRef.current.scale * factor, pos.x, pos.y);
+}
+```
+
+**Spacebar global listeners** (in useEffect):
+```ts
+useEffect(() => {
+  const down = (e: KeyboardEvent) => {
+    if (e.code === 'Space' && !e.repeat) {
+      e.preventDefault();
+      isSpaceHeldRef.current = true;
+      setSpaceHeld(true);
+    }
+  };
+  const up = (e: KeyboardEvent) => {
+    if (e.code === 'Space') {
+      isSpaceHeldRef.current = false;
+      setSpaceHeld(false);
+    }
+  };
+  document.addEventListener('keydown', down);
+  document.addEventListener('keyup', up);
+  return () => { document.removeEventListener('keydown', down); document.removeEventListener('keyup', up); };
+}, []);
+```
+
+**Reset and Fit functions** (passed as props to ViewportControls):
+```ts
+function handleReset() {
+  const vp = viewportRef.current;
+  vp.scale = 1; vp.offsetX = 0; vp.offsetY = 0;
+  setDisplayScale(1);
+}
+function handleFit() {
+  const canvas = canvasRef.current;
+  if (!canvas) return;
+  const { rows, cols, cellSize } = useStore.getState();
+  const padding = 40;
+  const gridW = cols * cellSize;
+  const gridH = rows * cellSize;
+  const fitScale = Math.max(0.1, Math.min(10, Math.min(
+    (canvas.width  - padding * 2) / gridW,
+    (canvas.height - padding * 2) / gridH,
+  )));
+  const vp = viewportRef.current;
+  vp.scale   = fitScale;
+  vp.offsetX = canvas.width  / 2 - (offsetXRef.current + gridW / 2) * fitScale;
+  vp.offsetY = canvas.height / 2 - (offsetYRef.current + gridH / 2) * fitScale;
+  setDisplayScale(fitScale);
+}
+```
+
+**Canvas element:**
+- Add `onWheel={onWheel}` (needs `passive: false` — use `{ passive: false }` workaround via useEffect or `style={{ touchAction: 'none' }}` is already set)
+- Cursor class: `spaceHeld ? (isDraggingRef.current ? 'cursor-grabbing' : 'cursor-grab') : (isSettingOrigin ? 'cursor-cell ...' : 'cursor-crosshair')`
+
+**Note on onWheel passive:** React synthetic `onWheel` is passive by default in some environments. To call `e.preventDefault()` reliably, attach the wheel listener manually in a useEffect with `{ passive: false }`.
+
+- [ ] `viewportRef` initialised to `{ scale: 1, offsetX: 0, offsetY: 0 }`
+- [ ] `displayScale` state initialised to 1
+- [ ] `spaceHeld` state initialised to false
+- [ ] All existing pointer coords wrapped through `toGrid` before hit tests
+- [ ] Wheel listener attached via useEffect with `{ passive: false }`
+- [ ] Space listeners attached via useEffect on document
+- [ ] Pan does not interfere with drag-select when spacebar not held
+- [ ] `handleReset` and `handleFit` read store state directly (not inside rAF)
+
+---
+
+### Step 3 — Create `src/components/canvas/ViewportControls.tsx`
+
+Props:
+```ts
+interface Props {
+  displayScale: number;
+  onZoomChange: (scale: number) => void; // slider changes zoom centred on canvas centre
+  onReset: () => void;
+  onFit: () => void;
+}
+```
+
+Layout (absolute overlay, bottom-left of canvas):
+```
+┌─────────────────────────────────────┐
+│  [−]  [slider 0.1–10]  [+]  100%   │
+│               [Fit]  [Reset View]   │
+└─────────────────────────────────────┘
+```
+
+- Scale label: `${Math.round(displayScale * 100)}%`
+- Slider: `min=0.1 max=10 step=0.01` — calls `onZoomChange`
+- `[−]`: `onZoomChange(displayScale / 1.25)`
+- `[+]`: `onZoomChange(displayScale * 1.25)`
+- `[Fit]`: calls `onFit`
+- `[Reset View]`: calls `onReset`
+- Positioned: `absolute bottom-3 left-3` with `pointer-events-auto` (rest of canvas is passthrough)
+- Style: `bg-black/60 border border-white/10 rounded px-3 py-2 flex items-center gap-2`
+
+---
+
+### Step 4 — Wire ViewportControls in CanvasPanel
+
+In CanvasPanel JSX:
+```tsx
+<ViewportControls
+  displayScale={displayScale}
+  onZoomChange={(s) => applyZoom(s, canvas.width/2, canvas.height/2)}
+  onReset={handleReset}
+  onFit={handleFit}
+/>
+```
+
+Place it after `<RendererIndicator />` and before `<canvas .../>` (all inside the container div).
+
+---
+
+### Step 5 — TypeScript check
+
+- [ ] `npx tsc --noEmit` — zero errors
+- [ ] `npm test` — all 80 tests still pass (no core changes)
+
+---
+
+### Acceptance Checks — Phase 6
+
+- [ ] Zoom slider zooms the grid in and out
+- [ ] Zoom is centred correctly (grid doesn't jump when zooming via slider)
+- [ ] Mouse wheel zoom works and centres on cursor position
+- [ ] Spacebar + drag pans the canvas smoothly
+- [ ] Pan cursor changes to grab/grabbing while spacebar is held
+- [ ] Normal click-to-toggle still works after zooming and panning
+- [ ] Drag selection still works correctly after zooming and panning
+- [ ] Custom field origin click still works after zooming and panning
+- [ ] Reset View returns to scale 1× at offsetX/Y = 0
+- [ ] Fit to Canvas makes the full grid visible with ~40px padding
+- [ ] All .md files in root and tasks/ are untouched
+- [ ] `tsc --noEmit` clean
+- [ ] `npm test` — all 80 pass
+
+---
+
+## Current Session — Phase 5: Motion Engine v1
+
+### What this phase builds
+
+A field-driven animation system. Every active cell oscillates independently, with its phase offset determined by its precomputed field value. Six animation types control *what* property is animated and *how* the waveform is shaped. Jitter adds per-cell randomness. The rAF loop already runs; this phase adds the time/math layer on top.
+
+### Architecture decisions
+
+- **`src/core/motion.ts`** (new pure module): types + `applyEasing` + `computeDelays`. No React, no DOM, no store. The slice re-exports types.
+- **`AnimationType`** additions: add `'glow'` and `'spiral'` to existing `'pulse' | 'wave' | 'ripple' | 'sweep' | 'none'`. Slice already has the other four.
+- **`jitter: number`** (0..1) added to motion slice: scales random per-cell phase offsets stored in `jitterValuesRef` inside CanvasPanel.
+- **`delayValuesRef = useRef<Float32Array>`** in CanvasPanel: per-cell combined delay (`field[i] * delayStep + jitterValues[i] * jitter`). Recomputed whenever field values, delayStep, or jitter slider changes. Read every frame, never written inside rAF.
+- **`randomValuesRef = useRef<Float32Array>`** in CanvasPanel: frozen random values (0..1) per cell, regenerated only on grid change (new cell count). These are the raw "seed" values scaled by `jitter` each time delay is recomputed.
+- **`elapsedRef = useRef(0)`, `lastTimeRef = useRef(0)`**: animation clock using `performance.now()` delta accumulation. Pausing freezes `elapsedRef`; resuming picks up from current value.
+- **Zero allocation in rAF**: all per-cell math (`sin`, `mod`, `applyEasing`) done inline as scalar ops. No new objects or arrays inside the loop. `delayValuesRef` is read-only inside rAF.
+- **Renderer change**: add `isPlaying`, `elapsed`, `duration`, `animationType`, `amplitude`, `easing`, `delayValues` params to `renderStandard`. When `isPlaying === false`, render all active cells at full size/opacity (current behavior). When playing, modulate `resolvedSize` by `scaleMult` and `drawMark` opacity by `opacityMult` computed inline.
+- **Canvas-side animation math** (no DOM transitions, no CSS): the scale/opacity multipliers are applied during `drawMark` calls. CLAUDE.md "transform/opacity only" rule applies to CSS DOM animation — canvas draw is already compliant.
+- **`none` type**: isPlaying is a no-op visually — cells draw normally. Allows play/pause to be wired without visible change until a type is chosen.
+
+### Animation types — waveform mapping
+
+`phase` = `(((elapsed / duration) - delay[i]) % 1 + 1) % 1` → always 0..1 within one cycle.
+`t` = `applyEasing(phase, easing)` → eased 0..1.
+
+| Type    | scaleMult                               | opacityMult |
+|---------|-----------------------------------------|-------------|
+| none    | 1                                       | 1           |
+| pulse   | `1 + amplitude * sin(t * 2π) * 0.5`    | 1           |
+| wave    | `1 + amplitude * (t * 2 - 1) * 0.5`    | 1 (triangle)|
+| ripple  | `1 + amplitude * sin(t * 4π) * e^(-2t)`| 1           |
+| sweep   | `t < 0.5 ? 1 + amplitude * 0.5 : 1 - amplitude * 0.5` | 1 |
+| glow    | 1                                       | `0.2 + 0.8 * sin(t * π)` |
+| spiral  | `1 + amplitude * sin(t * 2π) * 0.5`    | 1 (same as pulse; the spiral *pattern* comes from using a spiral field) |
+
+*(Clamp scaleMult to min 0.05 so mark never disappears entirely.)*
+
+### Files to create / modify
+
+| File | Change |
+|------|--------|
+| `src/core/motion.ts` | Implement types + `applyEasing` + `computeDelays` |
+| `src/core/motion.test.ts` | NEW — Vitest unit tests |
+| `src/store/slices/motion.ts` | Add `'glow'` `'spiral'` to AnimationType, add `jitter`, re-export types from core |
+| `src/store/index.ts` | Wire `setJitter` |
+| `src/renderers/standard/CanvasRenderer.ts` | Add animation params + inline waveform math |
+| `src/components/canvas/CanvasPanel.tsx` | Add randomValuesRef, delayValuesRef, clock refs, subscribe for delay recompute, rAF clock update, pass anim params |
+| `src/components/controls/MotionControls.tsx` | NEW |
+| `src/components/controls/ControlsPanel.tsx` | Replace "Phase 5" placeholder with `<MotionControls />` |
+
+---
+
+### Step 1 — Implement `src/core/motion.ts`
+
+Types (move AnimationType and EasingType here; slice re-exports):
+```ts
+export type AnimationType = 'none' | 'pulse' | 'wave' | 'ripple' | 'sweep' | 'glow' | 'spiral';
+export type EasingType = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+```
+
+Functions:
+```ts
+/** Map a 0..1 progress value through an easing curve. Pure, no allocation. */
+export function applyEasing(t: number, easing: EasingType): number;
+
+/**
+ * Compute per-cell delay values from field + jitter.
+ * delay[i] = fieldValues[i] * delayStep + randomValues[i] * jitter
+ * Returns a NEW Float32Array (called only on config change, not in rAF).
+ */
+export function computeDelays(
+  fieldValues: Float32Array,
+  randomValues: Float32Array,
+  delayStep: number,
+  jitter: number,
+): Float32Array;
+```
+
+- [ ] `applyEasing`: linear (identity), ease-in (`t²`), ease-out (`1-(1-t)²`), ease-in-out (cubic S-curve)
+- [ ] `computeDelays`: indexed loop, no `.forEach`, returns new `Float32Array(n)`
+- [ ] No imports from React/store/DOM
+
+---
+
+### Step 2 — Write `src/core/motion.test.ts`
+
+- [ ] `applyEasing('linear', 0.5)` → 0.5
+- [ ] `applyEasing('ease-in', 0)` → 0; `applyEasing('ease-in', 1)` → 1
+- [ ] `applyEasing('ease-out', 0)` → 0; `applyEasing('ease-out', 1)` → 1
+- [ ] `applyEasing('ease-in-out', 0.5)` → 0.5 (symmetric)
+- [ ] `applyEasing` — all types: output in [0,1] for all inputs in [0,1]
+- [ ] `computeDelays` with delayStep=0, jitter=0 → all zeros
+- [ ] `computeDelays` with delayStep=1, jitter=0 → mirrors fieldValues
+- [ ] `computeDelays` with delayStep=0, jitter=1 → mirrors randomValues
+- [ ] `computeDelays` output length = min(fieldValues.length, randomValues.length)
+- [ ] Mixed: spot-check one value = fieldValues[i] * delayStep + randomValues[i] * jitter
+- [ ] Target: ~20 tests total
+
+---
+
+### Step 3 — Update `src/store/slices/motion.ts`
+
+- [ ] Move AnimationType and EasingType source-of-truth to `../../core/motion`; slice re-exports them
+- [ ] Add `'glow'` and `'spiral'` to AnimationType (already in core)
+- [ ] Add `jitter: number` to `MotionSlice` (default 0)
+- [ ] Add `setJitter: (jitter: number) => void` to `MotionSlice`
+- [ ] Update `motionDefaults`: add `jitter: 0`
+
+---
+
+### Step 4 — Wire `setJitter` in `src/store/index.ts`
+
+- [ ] `setJitter: (jitter) => set({ jitter })`
+
+---
+
+### Step 5 — Update `src/renderers/standard/CanvasRenderer.ts`
+
+Add animation params at end of `renderStandard` signature:
+```ts
+// Animation
+isPlaying: boolean,
+elapsed: number,
+duration: number,
+animationType: AnimationType,
+amplitude: number,
+easing: EasingType,
+delayValues: Float32Array,
+```
+
+In the active-cell branch (when `isPlaying === true && animationType !== 'none'`):
+```ts
+const delay = i < delayValues.length ? delayValues[i] : 0;
+const phase = (((elapsed / duration) - delay) % 1 + 1) % 1;
+const t = applyEasing(phase, easing);
+// compute scaleMult and opacityMult inline using switch(animationType)
+// clamp scaleMult to 0.05..2.0
+const animSize = Math.max(1, resolvedSize * scaleMult);
+// pass opacityMult into drawMark's opacity arg
+drawMark(ctx, markType, cx + s/2, cy + s/2, animSize, rotation, opacity * opacityMult, _scratchDash);
+```
+
+When `isPlaying === false` or `animationType === 'none'`: existing draw call unchanged.
+
+- [ ] Import `AnimationType`, `EasingType`, `applyEasing` from `../../core/motion`
+- [ ] No new allocations inside the loop
+
+---
+
+### Step 6 — Update `src/components/canvas/CanvasPanel.tsx`
+
+New refs:
+```ts
+const randomValuesRef  = useRef<Float32Array>(new Float32Array(0));
+const delayValuesRef   = useRef<Float32Array>(new Float32Array(0));
+const elapsedRef       = useRef(0);
+const lastTimeRef      = useRef(0);
+```
+
+Changes:
+- [ ] In grid regenerate: rebuild `randomValuesRef` with `Math.random()` per cell (no allocation rule: this is init, not rAF)
+- [ ] After building randomValues, call `recomputeDelays()` (new helper, mirrors `recomputeField()`)
+- [ ] `recomputeDelays()`: reads store for `delayStep`, `jitter`; calls `computeDelays(fieldValuesRef.current, randomValuesRef.current, delayStep, jitter)`; writes to `delayValuesRef.current`
+- [ ] Add subscribe for delay recompute: watch `${delayStep}|${jitter}` string key — call `recomputeDelays()`
+- [ ] Also call `recomputeDelays()` at end of existing field-config subscribe (field change → field values change → delays change)
+- [ ] In rAF loop:
+  ```ts
+  const { isPlaying, animationType, duration, amplitude, easing } = useStore.getState();
+  const now = performance.now() / 1000;
+  if (isPlaying) elapsedRef.current += now - lastTimeRef.current;
+  lastTimeRef.current = now;
+  ```
+- [ ] Pass the 7 new animation params to `renderStandard`
+
+---
+
+### Step 7 — Create `src/components/controls/MotionControls.tsx`
+
+Reuse `ControlLabel`, `PillButton` pattern from FieldControls.
+
+UI structure:
+```
+ANIMATION TYPE
+[ None ] [ Pulse ] [ Ripple ] [ Sweep ] [ Wave ] [ Glow ] [ Spiral ]
+
+[▶ Play]  (or [⏸ Pause] when playing)
+
+DURATION         1.0 s
+[—————————————]   (0.1..5.0, step 0.1)
+
+DELAY STEP       0.05
+[—————————————]   (0..0.5, step 0.01)
+
+EASING
+[ Linear ] [ Ease In ] [ Ease Out ] [ Ease In/Out ]
+
+AMPLITUDE        1.0
+[—————————————]   (0..1, step 0.01)
+
+JITTER           0.0
+[—————————————]   (0..1, step 0.01)
+```
+
+- [ ] Play/Pause button: full-width, calls `setIsPlaying(!isPlaying)`. Label: "Play" when stopped, "Pause" when playing. Active style on Pause.
+- [ ] All sliders show current value as `tabular-nums` text
+- [ ] Fine-grained `useStore` selectors per field
+
+---
+
+### Step 8 — Wire into `src/components/controls/ControlsPanel.tsx`
+
+- [ ] `import { MotionControls } from './MotionControls'`
+- [ ] Replace `<div className="text-xs text-white/20 italic">Phase 5</div>` with `<MotionControls />`
+
+---
+
+### Step 9 — TypeScript + tests
+
+- [ ] `npx tsc --noEmit` — zero errors
+- [ ] `npm test` — all tests pass (62 existing + new motion tests)
+
+---
+
+### Acceptance Checks — Phase 5
+
+- [ ] `none` type: play/pause has no visual effect
+- [ ] `pulse` type: active cells visibly oscillate in size
+- [ ] `wave` type: wave-like sweep across grid (directional field looks best)
+- [ ] `ripple` type: ripple pattern from radial field origin
+- [ ] `sweep` type: cells flip on/off in a sweep pattern
+- [ ] `glow` type: opacity pulses, size stays fixed
+- [ ] `spiral` type: same waveform as pulse (spiral pattern driven by field choice)
+- [ ] Field origin changes → delay pattern visually shifts
+- [ ] Delay step slider changes → ripple speed visibly changes
+- [ ] Amplitude slider affects intensity
+- [ ] Jitter slider adds visible randomness to timing
+- [ ] Play/Pause actually stops/resumes animation
+- [ ] Pause then resume: animation continues from paused position (no jump)
+- [ ] All 4 easing types produce visually distinct curves
+- [ ] No frame-rate drop at 20×20 grid (standard renderer)
+- [ ] `tsc --noEmit` clean, `npm test` all pass
+
+---
+
+## Current Session — Phase 4: Field Engine v1
+
+### Architecture decisions
+
+- **`computeField` is pure**: `computeField(cells: Cell[], config: FieldConfig): Float32Array` — no React, no DOM, no store. Called only on config/grid change, never inside rAF.
+- **Output: `Float32Array`** indexed by cell position (same order as `cells[]`). Passed as a param to `renderStandard`. rAF reads from a `fieldValuesRef`.
+- **Types in `field.ts`**: `FieldType`, `FieldOrigin`, `FieldModifiers`, `FieldConfig` all defined in `src/core/field.ts`. The existing slice re-exports them (same pattern as marks/size).
+- **`FieldType` additions**: Add `'radial-tangent'` (perpendicular angle) to existing 8 types.
+- **`FieldModifiers` additions**: Add `clampEnabled: boolean` so clamp can be toggled on/off independently of clampMin/Max values.
+- **Normalisation strategy**: Distance fields (manhattan, euclidean, chebyshev) are two-pass: compute raw → find min/max → normalise. Directional fields use `nx`/`ny` directly (already 0..1). Radial angle/tangent use `atan2` normalised to 0..1 via formula — no min/max pass needed.
+- **Field value storage**: `fieldValuesRef = useRef<Float32Array>(new Float32Array(0))` in `CanvasPanel`. Recomputed in two subscribe callbacks:
+  1. Grid subscribe (already exists): after `regenerate()`, also recomputes field values
+  2. New field subscribe: watches for field config changes, recomputes from current `cellsRef.current`
+- **Subscribe key**: primitive string join — e.g. `${fieldType}|${origin.x}|${origin.y}|${invert}|${clampEnabled}|${clampMin}|${clampMax}|${quantize}`. Avoids JSON.stringify.
+- **Renderer change**: Remove `stubField`. Add `fieldValues: Float32Array` param to `renderStandard`. `fieldVal = i < fieldValues.length ? fieldValues[i] : 0`.
+- **`setOriginMode` in store**: `setOriginMode: boolean` in field slice. When true, next canvas click sets origin instead of toggling cells. One-shot: resets to false after origin is set.
+- **Canvas cursor**: `CanvasPanel` reads `setOriginMode` from store with a selector (fine-grained, causes re-render only on mode change). When true, canvas uses `cursor-crosshair` with additional visual cue via a portal or overlay div.
+- **Modifier application order**: raw field → invert → clamp+renormalise → quantize.
+- **Edge case**: if all raw field values are equal (e.g. 1×1 grid, or constant field), set all to 0.5 rather than dividing by 0.
+- **`FieldConfig` type**: `{ fieldType: FieldType; origin: FieldOrigin; modifiers: FieldModifiers }` — direct union of existing slice state.
+
+### Files to create / modify
+
+| File | Change |
+|------|--------|
+| `src/core/field.ts` | Implement all types + `computeField` |
+| `src/core/field.test.ts` | NEW — Vitest unit tests |
+| `src/store/slices/field.ts` | Move types to `field.ts`, add `'radial-tangent'`, `clampEnabled`, `setOriginMode` + action |
+| `src/store/index.ts` | Wire `setSetOriginMode` action |
+| `src/renderers/standard/CanvasRenderer.ts` | Replace `stubField` with `fieldValues: Float32Array` param |
+| `src/components/canvas/CanvasPanel.tsx` | Add `fieldValuesRef`, two subscribes, origin-click mode, pass `fieldValues` to renderer |
+| `src/components/controls/FieldControls.tsx` | NEW — type selector, origin presets + custom, modifiers |
+| `src/components/controls/ControlsPanel.tsx` | Replace "Phase 4" placeholder with `<FieldControls />` |
+
+---
+
+### Step 1 — Implement `src/core/field.ts`
+
+Types (move here from slice, slice re-exports):
+```ts
+export type FieldType =
+  | 'distance-euclidean' | 'distance-manhattan' | 'distance-chebyshev'
+  | 'directional-row' | 'directional-col' | 'directional-diagonal'
+  | 'radial-distance' | 'radial-angle' | 'radial-tangent';  // 'radial-tangent' is NEW
+
+export interface FieldOrigin { x: number; y: number; }  // normalised 0..1
+
+export interface FieldModifiers {
+  invert: boolean;
+  clampEnabled: boolean;   // NEW — default false
+  clampMin: number;        // default 0
+  clampMax: number;        // default 1
+  quantize: number;        // 0 = off; > 0 = number of steps
+}
+
+export interface FieldConfig {
+  fieldType: FieldType;
+  origin: FieldOrigin;
+  modifiers: FieldModifiers;
+}
+```
+
+`computeField(cells: Cell[], config: FieldConfig): Float32Array`:
+- Output: `Float32Array` of length `cells.length`, values strictly in [0, 1]
+- All loops: indexed `for (let i = 0; i < cells.length; i++)` — no `.forEach`
+
+**Base field computation:**
+- `distance-euclidean`: `raw[i] = sqrt((nx-ox)²+(ny-oy)²)` → two-pass normalise
+- `distance-manhattan`: `raw[i] = |nx-ox| + |ny-oy|` → two-pass normalise
+- `distance-chebyshev`: `raw[i] = max(|nx-ox|, |ny-oy|)` → two-pass normalise
+- `directional-row`: `out[i] = cell.ny` (no normalise pass needed)
+- `directional-col`: `out[i] = cell.nx`
+- `directional-diagonal`: `out[i] = (cell.nx + cell.ny) / 2`
+- `radial-distance`: same as `distance-euclidean` (two-pass normalise)
+- `radial-angle`: `out[i] = (atan2(ny-oy, nx-ox) + π) / (2π)` — already 0..1
+- `radial-tangent`: `out[i] = (atan2(ny-oy, nx-ox) + π/2 + 2π) % (2π) / (2π)` — already 0..1
+
+**Two-pass normalise helper** (inline, no alloc):
+```
+min = Infinity, max = -Infinity → scan → if (max - min < 1e-10) set all to 0.5 → else normalise
+```
+
+**Modifier application** (applied in order):
+1. `invert`: `v = 1 - v`
+2. `clampEnabled`: `v = clamp(v, clampMin, clampMax)`, then `v = (v - clampMin) / (clampMax - clampMin)` (guard against min===max → 0.5)
+3. `quantize > 0`: `v = Math.floor(v * quantize) / quantize`
+
+- [ ] Function is pure — no side effects, no imports from React/store
+- [ ] No object allocation inside the loops
+
+---
+
+### Step 2 — Write `src/core/field.test.ts`
+
+Helper: `makeGrid(rows, cols)` — creates a Cell array with nx/ny.
+
+- [ ] All 9 field types: every output value is in `[0, 1]`
+- [ ] `distance-euclidean` at center origin: center cells have value ≈ 0, corners ≈ 1
+- [ ] `distance-manhattan` differs from euclidean (different distribution)
+- [ ] `distance-chebyshev` differs from both (verify spot values)
+- [ ] `directional-row`: top row = 0, bottom row = 1 (for 1-col grid)
+- [ ] `directional-col`: left col = 0, right col = 1 (for 1-row grid)
+- [ ] `directional-diagonal`: top-left = 0, bottom-right = 1
+- [ ] `radial-angle`: returns values in [0, 1]; wraps continuously around origin
+- [ ] `radial-tangent`: values in [0, 1]; perpendicular pattern to radial-angle
+- [ ] Invert: `computeField(_, { ..., modifiers: { invert: true } })[i] ≈ 1 - noInvert[i]`
+- [ ] Clamp: all outputs within [clampMin, clampMax] before renorm; after renorm in [0, 1]
+- [ ] Quantize steps=4: output values are 0, 0.25, 0.5, 0.75 only
+- [ ] 1×1 grid: returns [0.5] (edge case, no division by zero)
+
+---
+
+### Step 3 — Update `src/store/slices/field.ts`
+
+- [ ] Import and re-export all types from `../../core/field` (same pattern as marks.ts)
+- [ ] Add `'radial-tangent'` to `FieldType` re-export (already in `field.ts`)
+- [ ] Add `clampEnabled: boolean` to `FieldModifiers` (default `false`)
+- [ ] Add `setOriginMode: boolean` + `setSetOriginMode(active: boolean): void` to `FieldSlice`
+- [ ] Update `fieldDefaults`:
+  - `modifiers.clampEnabled: false`
+  - `setOriginMode: false`
+
+---
+
+### Step 4 — Wire new action in `src/store/index.ts`
+
+- [ ] `setSetOriginMode: (setOriginMode) => set({ setOriginMode })`
+
+---
+
+### Step 5 — Update `src/renderers/standard/CanvasRenderer.ts`
+
+- [ ] Remove `stubField` function
+- [ ] Add `fieldValues: Float32Array` as a new param (before the size params)
+- [ ] In active-cell loop: `const fieldVal = i < fieldValues.length ? fieldValues[i] : 0`
+- [ ] All other logic unchanged
+
+---
+
+### Step 6 — Update `src/components/canvas/CanvasPanel.tsx`
+
+- [ ] Add `fieldValuesRef = useRef<Float32Array>(new Float32Array(0))`
+- [ ] Define `recomputeField()` helper (reads from store, uses `cellsRef.current`, writes to `fieldValuesRef.current`)
+- [ ] Update grid subscribe: after `regenerate()`, call `recomputeField()`
+- [ ] Add field subscribe: watches `fieldType|origin.x|origin.y|modifiers.*` — calls `recomputeField()` on change
+- [ ] Update rAF `loop`: pass `fieldValuesRef.current` to `renderStandard`
+- [ ] Handle `setOriginMode` in `onPointerDown`:
+  - If `useStore.getState().setOriginMode === true`:
+    - Compute `nx = (pos.x - offsetXRef.current) / (cols * cellSize)`, clamp to [0,1]
+    - Compute `ny = (pos.y - offsetYRef.current) / (rows * cellSize)`, clamp to [0,1]
+    - Call `store.setOrigin({ x: nx, y: ny })` and `store.setSetOriginMode(false)`
+    - Return early (do not proceed with cell toggle)
+- [ ] Read `setOriginMode` with a React selector for cursor styling:
+  ```tsx
+  const isSettingOrigin = useStore((s) => s.setOriginMode);
+  // canvas className: `cursor-crosshair ${isSettingOrigin ? 'ring-2 ring-indigo-500' : ''}`
+  ```
+
+---
+
+### Step 7 — Create `src/components/controls/FieldControls.tsx`
+
+UI structure:
+
+**Field type selector** (grouped):
+```
+[ Euclidean ] [ Manhattan ] [ Chebyshev ]   ← Distance group
+[ Row ]       [ Column ]   [ Diagonal ]     ← Directional group
+[ Distance ]  [ Angle ]    [ Tangent ]      ← Radial group
+```
+Group labels in `text-[10px] uppercase text-white/25` above each row.
+
+**Origin section**:
+- Preset buttons: 5 compact buttons — Center | TL | TR | BL | BR
+  Each calls `setOrigin({ x, y })`
+- "Set Custom" button: calls `setSetOriginMode(true)`. While active: highlighted amber border, label changes to "Click canvas…"
+
+**Modifiers section**:
+- Invert: toggle pill button
+- Clamp: toggle pill button — when on, shows two sliders:
+  - Min: 0..1 step 0.01
+  - Max: 0..1 step 0.01
+- Quantize: number input (min=0, max=32, step=1; value=0 means off; label shows "Off" when 0, else "N bands")
+
+- [ ] Fine-grained store selectors — no unnecessary re-renders
+- [ ] Consistent label/pill style
+
+---
+
+### Step 8 — Update `src/components/controls/ControlsPanel.tsx`
+
+- [ ] Import `FieldControls`
+- [ ] Replace `<div className="text-xs …">Phase 4</div>` with `<FieldControls />`
+
+---
+
+### Step 9 — TypeScript + tests
+
+- [ ] `npx tsc --noEmit` — zero errors
+- [ ] `npm test` — all tests pass (31 existing + new field tests)
+
+---
+
+### Acceptance Checks — Phase 4
+
+- [ ] Changing field type visibly changes size distribution on canvas
+- [ ] Manhattan, Euclidean, Chebyshev look visually distinct
+- [ ] Row, column, diagonal sweeps propagate in the correct direction
+- [ ] Radial distance field radiates from origin
+- [ ] Angle field produces a rotational gradient
+- [ ] Tangent field produces a perpendicular-to-radial gradient
+- [ ] Center origin produces symmetric radial pattern
+- [ ] Custom origin: clicking "Set Custom" then clicking canvas sets origin correctly
+- [ ] Invert modifier flips field visually
+- [ ] Clamp modifier constrains range correctly
+- [ ] Quantize produces visible stepped bands
+- [ ] All field values strictly 0..1 (unit tests verify)
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 7: Templates
+
+### Architecture decisions
+
+- `TEMPLATES` array lives in `src/store/slices/template.ts` alongside type definitions — no separate data file
+- `loadTemplate(id)` in `store/index.ts` performs a single atomic `set({...})` covering every domain slice (grid, marks, field, motion, color, mask) — one call, zero intermediate renders
+- Template selector is a **fullscreen overlay** triggered by a "Templates" button at the top of `ControlsPanel`
+- `activateMask: 'none' | 'all'` on each template — no cellId list; all Type A templates use `allActive(rows, cols)` at load time
+- `sizeMode: 'field'` used for all size-varying templates (not 'coverage' — coverage stub always returns 1.0)
+- `isPlaying` not touched by `loadTemplate` — user's play/pause state is preserved
+
+---
+
+### Step 1 — Rewrite `src/store/slices/template.ts`
+
+- [ ] Define `TemplateMarksConfig` type: `{ type: MarkType, rotation: number, opacity: number, dashOptions: DashOptions }`
+- [ ] Define `TemplateSizeConfig` type: `{ sizeMode: SizeMode, sizeConfig: SizeConfig }`
+- [ ] Define `TemplateMotionConfig` type: `{ animationType, duration, delayStep, easing, amplitude, jitter }`
+- [ ] Define `TemplateColorConfig` type: `{ primaryColor, backgroundColor, mappingMode, gradient }`
+- [ ] Define `Template` type: `{ id, name, category: 'A'|'B', grid: {rows,cols}, marks, size, field: FieldConfig, motion, color, activateMask: 'none'|'all' }`
+- [ ] Define `TemplateSlice`: `{ activeTemplate: string | null, loadTemplate: (id: string) => void }`
+- [ ] Define `templateDefaults`: `{ activeTemplate: null }`
+- [ ] Implement all 8 templates in `TEMPLATES` array (see below)
+- [ ] Export: `Template`, `TemplateSlice`, `templateDefaults`, `TEMPLATES`
+
+**Type B templates (blank grids):**
+
+| ID | Name | Grid | Mark | SizeMode | Field | Animation |
+|----|------|------|------|----------|-------|-----------|
+| `dot-grid` | Dot Grid | 40×40 | dot, rot:0, op:1 | fixed 0.72 | euclidean center | pulse 1.5s |
+| `pixel-grid` | Pixel Grid | 40×40 | pixel, rot:0, op:1 | fixed 0.95 | directional-row | sweep 2s |
+| `dash-grid` | Dash Grid | 30×30 | dash, rot:0, op:1 | field linear 0.2–0.9 | directional-col | wave 1.5s |
+| `triangle-grid` | Triangle Grid | 30×30 | triangle, rot:0, op:1 | fixed 0.72 | radial-distance center | ripple 2s |
+| `diamond-grid` | Diamond Grid | 30×30 | diamond, rot:0, op:1 | field ease 0.15–0.9 | euclidean center | pulse 1.5s |
+
+**Type A templates (pre-generated patterns):**
+
+| ID | Name | Grid | Mark | SizeMode | Field | Animation | Notes |
+|----|------|------|------|----------|-------|-----------|-------|
+| `flow-field-dashes` | Flow Field Dashes | 40×40 | dash, rot:45, op:0.9 | field ease 0.25–0.9 | radial-angle center | wave 2.5s delayStep:0.1 jitter:0.1 | all active |
+| `radial-dash-rings` | Radial Dash Rings | 50×50 | dash, rot:0, op:0.9 | field linear 0.1–1.0 | euclidean center quantize:5 | ripple 2.5s delayStep:0.03 | all active |
+| `noise-halftone` | Noise Halftone Grid | 60×60 | dot, rot:0, op:1 | field power γ1.5 0.05–0.95 | euclidean center invert:true | pulse 2s amplitude:0.9 delayStep:0.04 jitter:0.1 | all active |
+
+---
+
+### Step 2 — Update `src/store/index.ts`
+
+- [ ] Import `TEMPLATES` from `./slices/template`
+- [ ] Add `loadTemplate: (id) => { ... }` action — single `set({...})` call with:
+  - Grid: `rows, cols, rendererMode: computeRendererMode(t.grid.rows, t.grid.cols), activeCells: t.activateMask === 'all' ? allActive(t.grid.rows, t.grid.cols) : {}`
+  - Marks: `markType, rotation, opacity, markOptions, sizeMode, sizeConfig`
+  - Dash mapping: reset to `dashLengthMode:'fixed'`, `dashThicknessMode:'fixed'`, and respective default configs
+  - Field: `fieldType, origin, modifiers, setOriginMode: false`
+  - Motion: `animationType, duration, delayStep, easing, amplitude, jitter` (NOT isPlaying)
+  - Color: `primaryColor, backgroundColor, mappingMode, gradient`
+  - Mask: `maskedCells: {}`
+  - Template: `activeTemplate: t.id`
+- [ ] Remove the old stub `setActiveTemplate` and `TemplateSlice` import for `setActiveTemplate` (it's replaced by `loadTemplate`)
+
+Wait — `setActiveTemplate` is still needed as a separate action since `TemplateSlice` exposes it. Actually `loadTemplate` replaces it. Clean up in TemplateSlice.
+
+---
+
+### Step 3 — Create `src/components/controls/TemplateSelector.tsx`
+
+- [ ] Props: `open: boolean, onClose: () => void`
+- [ ] When `!open`, render `null`
+- [ ] Fullscreen overlay: `fixed inset-0 z-50 bg-black/80 flex items-center justify-center`
+- [ ] Inner panel: `bg-[#111111] border border-white/[0.06] rounded-lg w-[520px] max-h-[80vh] overflow-y-auto p-6`
+- [ ] Header: "Templates" title + close button (×)
+- [ ] Section "Start from scratch" — filter `TEMPLATES.filter(t => t.category === 'B')`
+- [ ] Section "Start from pattern" — filter `TEMPLATES.filter(t => t.category === 'A')`
+- [ ] Each card: `cursor-pointer hover:bg-white/[0.04] border border-white/[0.06] rounded p-3`
+  - Template name (`text-sm text-white/80`)
+  - Category badge: "Blank" (Type B) or "Pattern" (Type A) (`text-[10px] uppercase text-white/30`)
+- [ ] Click handler: `useStore.getState().loadTemplate(t.id)` then `onClose()`
+- [ ] Cards in a 2-column grid layout
+
+---
+
+### Step 4 — Update `src/components/controls/ControlsPanel.tsx`
+
+- [ ] Add `templateOpen` useState (boolean, default false)
+- [ ] Import `TemplateSelector`
+- [ ] Add "Templates" button above the Grid section:
+  - `text-[11px] uppercase tracking-widest text-white/40 hover:text-white/70`
+  - Full-width, flex row, "Templates →" label
+- [ ] Render `<TemplateSelector open={templateOpen} onClose={() => setTemplateOpen(false)} />`
+
+---
+
+### Acceptance Checks
+
+- [ ] All 5 Type B templates load and configure the editor correctly (grid, marks, field, motion visible)
+- [ ] All 3 Type A templates load and produce immediately visible impressive patterns
+- [ ] Flow Field Dashes: 40×40, all dashes at 45°, radial-angle field, wave sweeps by angle
+- [ ] Radial Dash Rings: 50×50, all cells, 5 discrete rings visible from quantize, ripple radiates
+- [ ] Noise Halftone Grid: 60×60, all dots, large at center / small at edge, pulse
+- [ ] Template loading is instant with no visible flash or jump
+- [ ] Mask state (maskedCells) resets to {} on template load
+- [ ] activeCells resets to {} for Type B, allActive for Type A
+- [ ] All store slices update atomically (single set() call)
+- [ ] Template selector opens and closes correctly
+- [ ] Editor is fully usable immediately after loading any template
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 8: Preset System
+
+### Architecture decisions
+
+- `Preset` is fully typed — no `data: Record<string, unknown>` scaffold. Sub-config interfaces for each domain in `preset.ts`.
+- `savePreset(name, category)` in `store/index.ts` — reads `get()`, builds Preset inline, single `set()` + localStorage sync
+- `loadPreset(id)` — single atomic `set({...})` restoring ALL fields incl. `cellSize` and `isPlaying` (unlike templates which preserve those)
+- `removePreset(id)` — filters array + localStorage sync
+- localStorage sync done **directly inside actions** (not subscribe or middleware) — simple and predictable
+- localStorage initialized at bottom of `store/index.ts` after store creation (not in module-level slice code, so tests stay safe)
+- `addPreset` scaffold stub → replaced entirely by typed `savePreset(name, category)`
+- Export JSON = pure client-side Blob download in the component — no store action needed
+- Delete confirmation: two-step inline in `PresetLibrary` (no modal) — first click sets `pendingDelete` state, second click calls `removePreset`
+- Category grouping: manual `Record<string, Preset[]>` accumulation in the component (no lodash)
+- `PresetLibrary` is a section in the right panel (not an overlay), below Motion
+
+---
+
+### Step 1 — Rewrite `src/store/slices/preset.ts`
+
+Define sub-config interfaces:
+
+```ts
+interface PresetGridConfig   { rows, cols, cellSize }
+interface PresetMarksConfig  { markType, rotation, opacity, markOptions, sizeMode, sizeConfig,
+                               dashLengthMode, dashLengthConfig, dashThicknessMode, dashThicknessConfig }
+interface PresetMotionConfig { animationType, duration, delayStep, easing, amplitude, jitter, isPlaying }
+interface PresetColorConfig  { primaryColor, backgroundColor, mappingMode, gradient }
+interface PresetMask         { activeCells: string[]; maskedCells?: string[] }
+```
+
+Full `Preset` type:
+```ts
+interface Preset {
+  id: string; name: string; category: string; createdAt: number;
+  grid: PresetGridConfig;
+  marks: PresetMarksConfig;
+  field: FieldConfig;
+  motion: PresetMotionConfig;
+  color: PresetColorConfig;
+  mask: PresetMask;
+}
+```
+
+Updated `PresetSlice`:
+```ts
+interface PresetSlice {
+  presets: Preset[];
+  savePreset: (name: string, category: string) => void;
+  loadPreset: (id: string) => void;
+  removePreset: (id: string) => void;
+}
+```
+
+- [ ] Define `PresetGridConfig`, `PresetMarksConfig`, `PresetMotionConfig`, `PresetColorConfig`, `PresetMask`
+- [ ] Define `Preset` interface using above sub-configs + `FieldConfig` (imported from `../../core/field`)
+- [ ] Define updated `PresetSlice` (remove `addPreset`, add `savePreset`)
+- [ ] `presetDefaults = { presets: [] }`
+- [ ] Export all types
+
+---
+
+### Step 2 — Update `src/store/index.ts`
+
+Replace `addPreset` + stub `loadPreset` with real implementations:
+
+**`savePreset(name, category)`:**
+- Read state from `get()`
+- Build `Preset` object with `activeCells: Object.keys(s.activeCells).sort()`
+- ID: `` `preset-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` ``
+- `set({ presets: [...s.presets, preset] })`
+- `localStorage.setItem('gridmotion-presets', JSON.stringify(newPresets))` wrapped in try/catch
+
+**`loadPreset(id)`:**
+- Find preset from `get().presets`
+- Rebuild `activeCells: Record<string, boolean>` from `preset.mask.activeCells` array (indexed loop)
+- Single `set({...})` call covering all domains: grid (incl. cellSize), marks, field, motion (incl. isPlaying), color, mask (maskedCells: {})
+
+**`removePreset(id)`:**
+- Filter `get().presets`
+- `set({ presets: filtered })`
+- Sync to localStorage
+
+**localStorage init (at bottom of file, after `useStore` is created):**
+```ts
+try {
+  const raw = localStorage.getItem('gridmotion-presets');
+  if (raw) {
+    const saved = JSON.parse(raw) as Preset[];
+    if (Array.isArray(saved) && saved.length > 0) {
+      useStore.setState({ presets: saved });
+    }
+  }
+} catch {}
+```
+
+- [ ] Import `type Preset` from `./slices/preset`
+- [ ] Implement `savePreset(name, category)` with localStorage sync
+- [ ] Implement `loadPreset(id)` as single atomic `set()` call
+- [ ] Implement `removePreset(id)` with localStorage sync
+- [ ] Remove `addPreset` action
+- [ ] Add localStorage init block at bottom of file
+
+---
+
+### Step 3 — Create `src/components/controls/PresetLibrary.tsx`
+
+**Save form:**
+- `[+ Save Preset]` button → toggles inline form
+- Form: name input (required, placeholder "Preset name"), category input (optional, placeholder "Category"), Save button
+- On save: `useStore.getState().savePreset(name, category || 'General')`; collapse form; clear inputs
+
+**Preset list:**
+- Group presets by category: `Record<string, Preset[]>` (stable sort by `createdAt` desc within group)
+- For each group: category heading + list of cards
+- Each card:
+  - **Name**: `text-sm text-white/80`
+  - **Meta**: `text-[10px] text-white/30` — `{category} · {date}`  where date = `new Date(preset.createdAt).toLocaleDateString()`
+  - **Load button**: `→` icon button, calls `useStore.getState().loadPreset(id)`
+  - **Export button**: `↓` icon button, calls local `exportPresetJson(preset)` helper
+  - **Delete button**: `✕` — two-step: first click sets `pendingDeleteId` state, second click on same ID calls `removePreset`, any other click clears it
+
+**`exportPresetJson(preset)` local helper:**
+```ts
+function exportPresetJson(preset: Preset) {
+  const blob = new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `gridmotion-${preset.name.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${preset.createdAt}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+```
+
+**Empty state:** When `presets.length === 0`, show `text-white/20 italic text-xs "No presets saved yet."`
+
+- [ ] Save form with name + category inputs, save on click
+- [ ] Preset list grouped by category, sorted desc by createdAt
+- [ ] Load, Export, Delete (two-step) per card
+- [ ] `exportPresetJson` helper function
+- [ ] Empty state message
+- [ ] Fine-grained `useStore((s) => s.presets)` selector
+
+---
+
+### Step 4 — Update `src/components/controls/ControlsPanel.tsx`
+
+- [ ] Import `PresetLibrary`
+- [ ] Add `<Separator />` + Presets section after the Motion section, before Color placeholder
+
+---
+
+### Step 5 — `tsc --noEmit` + acceptance checks
+
+- [ ] Zero TypeScript errors
+- [ ] All 80 tests pass
+
+---
+
+### Acceptance Checks
+
+- [ ] "Save Preset" form appears on click, collapses after save
+- [ ] Preset appears in list immediately after save
+- [ ] Preset persists after page reload (localStorage)
+- [ ] Loading a preset applies all config atomically (grid, marks, field, motion, color, activeCells)
+- [ ] `cellSize` is correctly restored on load
+- [ ] `isPlaying` state is correctly restored on load
+- [ ] Active cells are correctly restored (activeCells record rebuilt from sorted array)
+- [ ] Delete with two-step confirmation: first click shows "Confirm?", second click removes
+- [ ] Export button downloads a valid JSON file
+- [ ] JSON file contains all config fields (round-trip verified manually)
+- [ ] Presets grouped by category in the UI
+- [ ] Empty state shown when no presets exist
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 10: Flow Fields, Attractors, and Cell Gap
+
+### Architecture decisions
+
+**Flow Noise field type:**
+- New `FieldType`: `'flow-noise'` added to union in `src/core/field.ts`
+- `FlowNoiseConfig` interface: `{ scale, octaves, persistence, lacunarity, seed }` with sensible defaults
+- `FieldConfig` extended with optional `flowNoise?: FlowNoiseConfig` and `attractors?: Attractor[]` — optional so existing templates/presets are unaffected
+- `computeField` adds a `'flow-noise'` case using `simplex-noise` v4 (ESM) — fBm over 2D noise, output normalized to [0..1]
+- Seeded determinism: simple `seededRandom(seed)` helper (bit-mix) passed to `createNoise2D(randomFn)`
+- `createNoise2D` is called inside `computeField` (on config change only, not rAF) — no performance concern
+- Modifiers (invert, clamp, quantize) apply to flow-noise output same as any other field
+
+**Flow-noise → dash rotation:**
+- When `fieldType === 'flow-noise'`, each cell's rotation is overridden: `fieldValue * 360` degrees
+- `renderStandard` receives new param `fieldType: FieldType`; applies rotation override inside active-cell loop
+- Global `rotation` slider is bypassed for flow-noise — the field value IS the rotation
+
+**Attractor system:**
+- `Attractor` type: `{ id: string, x: number, y: number, strength: number, radius: number }` — x/y normalized 0..1
+- `attractors: Attractor[]` in `FieldSlice`, defaults to `[]`
+- Applied as a **post-pass** inside `computeField`, after base field is computed but before `applyModifiers`
+- Canvas overlay: attractor circles drawn in `CanvasPanel` after `renderStandard`, by re-applying viewport transform
+- Interaction: `movingAttractorId: string | null` in `FieldSlice` — when set, next canvas click maps to normalized coords and calls `updateAttractor(id, { x, y })`; pattern mirrors existing `setOriginMode`
+
+**Cell Gap:**
+- `rowGap: number` (0..20, default 0) and `colGap: number` (0..20, default 0) added to `GridSlice`
+- Renderer receives `rowGap`, `colGap` params; adjusts drawable area per cell — mark drawn in smaller region
+- Cell positions and field values are unchanged — gap is purely visual
+
+**New template:**
+- `noise-flow-dashes` (Type A): 30×30 grid, dash marks, `flow-noise` field, wave animation
+
+**Preset/template backward compat:**
+- `FieldConfig` optional fields → old presets and all existing templates work without changes
+- `loadTemplate` and `loadPreset` reset `flowNoiseConfig` and `attractors` to defaults when template/preset lacks them
+- `savePreset` serializes `flowNoiseConfig` and `attractors` inside the `field` sub-config
+
+---
+
+### Step 1 — Install simplex-noise
+
+- [ ] Run `npm install simplex-noise` and verify it appears in `package.json` dependencies
+
+---
+
+### Step 2 — Extend `src/core/field.ts`
+
+Add to types:
+- `'flow-noise'` to `FieldType` union
+- `FlowNoiseConfig` interface: `scale` (0.15), `octaves` (4), `persistence` (0.5), `lacunarity` (2.0), `seed` (0)
+- `Attractor` interface: `id`, `x`, `y` (normalized), `strength` (-1..1), `radius` (0..1)
+- `FieldConfig`: add `flowNoise?: FlowNoiseConfig` and `attractors?: Attractor[]`
+
+In `computeField`:
+1. Add `'flow-noise'` case: `createNoise2D(seededRandom(seed))` + fBm loop + normalise
+2. Add attractor post-pass (after switch, before `applyModifiers`): for each attractor × cell, accumulate `strength * (1 - dist/radius)` if dist < radius; clamp [0,1]
+
+Seeded PRNG helper (not exported):
+```ts
+function seededRandom(seed: number) {
+  let s = (seed >>> 0) ^ 0xdeadbeef;
+  return () => {
+    s = Math.imul(s ^ (s >>> 16), 0x45d9f3b);
+    s = Math.imul(s ^ (s >>> 16), 0x45d9f3b);
+    return (s ^ (s >>> 16)) >>> 0 / 0x100000000;
+  };
+}
+```
+
+- [ ] Add `FlowNoiseConfig`, `Attractor` interfaces; extend `FieldConfig`; add `'flow-noise'` to `FieldType`
+- [ ] Implement `seededRandom` and `'flow-noise'` case in `computeField`
+- [ ] Implement attractor post-pass after switch block, before `applyModifiers`
+
+---
+
+### Step 3 — Extend `src/store/slices/field.ts`
+
+Add to `FieldSlice`:
+- `flowNoiseConfig: FlowNoiseConfig`
+- `attractors: Attractor[]`
+- `movingAttractorId: string | null`
+- Setter types: `setFlowNoiseConfig`, `setAttractors`, `addAttractor`, `updateAttractor`, `removeAttractor`, `setMovingAttractorId`
+
+Add to `fieldDefaults`:
+- `flowNoiseConfig: { scale: 0.15, octaves: 4, persistence: 0.5, lacunarity: 2.0, seed: 0 }`
+- `attractors: []`
+- `movingAttractorId: null`
+
+- [ ] Extend `FieldSlice` interface and `fieldDefaults` with new fields + setter signatures
+
+---
+
+### Step 4 — Extend `src/store/slices/grid.ts`
+
+Add to `GridSlice`:
+- `rowGap: number`
+- `colGap: number`
+- `setRowGap: (gap: number) => void`
+- `setColGap: (gap: number) => void`
+
+`gridDefaults` gains `rowGap: 0, colGap: 0`.
+
+- [ ] Add `rowGap`, `colGap` to `GridSlice` and `gridDefaults`
+
+---
+
+### Step 5 — Update `src/store/index.ts`
+
+Wire new setters (field + grid). Update `loadTemplate` and `loadPreset` with `?? fieldDefaults.X` fallbacks for `flowNoiseConfig`, `attractors`, `rowGap`, `colGap`. Update `savePreset` to save `rowGap`, `colGap`, `flowNoise`, `attractors`. Update `PresetGridConfig` in `preset.ts` with `rowGap?: number, colGap?: number`.
+
+- [ ] Wire all new setters
+- [ ] Update `loadTemplate` + `loadPreset` with fallbacks
+- [ ] Update `savePreset` to persist new fields
+- [ ] Add optional gap fields to `PresetGridConfig` in `preset.ts`
+
+---
+
+### Step 6 — Update `src/renderers/standard/CanvasRenderer.ts`
+
+Add params `rowGap: number, colGap: number, fieldType: FieldType` (after `paletteStops`). Adjust drawable area per cell using gap values. Override per-cell rotation when `fieldType === 'flow-noise'`: `const cellRotation = fieldType === 'flow-noise' ? fieldVal * 360 : rotation;`
+
+- [ ] Add `rowGap`, `colGap`, `fieldType` params
+- [ ] Adjust drawable cell area using gap
+- [ ] Per-cell rotation override for flow-noise
+
+---
+
+### Step 7 — Update `src/components/canvas/CanvasPanel.tsx`
+
+- Pass `rowGap`, `colGap`, `fieldType` to `renderStandard`
+- Draw attractor overlay after `renderStandard` (re-apply viewport transform, draw amber dashed circles + center dots, reset to identity)
+- Handle `movingAttractorId` in click handler: convert screen → grid normalized coords → `updateAttractor(id, {x,y})`; clear `movingAttractorId`
+- Add `flowNoiseConfig` + `attractors` to field-recompute subscribe prevKey
+- Canvas cursor: subscribe to `movingAttractorId` changes, set `cursor = 'crosshair'` when active
+
+- [ ] Pass new params to `renderStandard`
+- [ ] Attractor overlay drawing pass
+- [ ] `movingAttractorId` click handler
+- [ ] `flowNoiseConfig`/`attractors` in recompute subscribe key
+- [ ] Cursor subscribe
+
+---
+
+### Step 8 — Update `src/components/controls/FieldControls.tsx`
+
+- Add `{ group: 'Noise', types: [{ type: 'flow-noise', label: 'Flow' }] }` to `FIELD_GROUPS`
+- Flow noise param controls (visible when `fieldType === 'flow-noise'`): scale, octaves, persistence, lacunarity, seed sliders/inputs
+- Attractor section (always visible): `[+ Add]` button, per-attractor row with strength/radius sliders + `[Move]` button (amber when active) + `[✕]` remove button; empty state text
+
+- [ ] Add Flow noise type button to field groups
+- [ ] Flow noise param sliders (conditional on fieldType)
+- [ ] Attractor add/remove/move/strength/radius controls
+
+---
+
+### Step 9 — Update `src/components/controls/GridControls.tsx`
+
+Add Row Gap + Col Gap sliders (0..20, step 1) below the rows/cols inputs.
+
+- [ ] Add `rowGap` and `colGap` sliders to GridControls
+
+---
+
+### Step 10 — Update `src/store/slices/template.ts`
+
+Add `noise-flow-dashes` (Type A, 30×30, dash marks, flow-noise field, wave animation, all cells active).
+
+- [ ] Add `noise-flow-dashes` template
+
+---
+
+### Step 11 — `tsc --noEmit` + tests
+
+- [ ] Zero TypeScript errors
+- [ ] All tests pass
+
+---
+
+### Acceptance Checks
+
+- [ ] Flow noise field type appears in FieldControls under "Noise" group
+- [ ] Selecting flow-noise rerenders grid with noise-based field values
+- [ ] Dash marks rotate per cell based on flow-noise angle (full 360° spread)
+- [ ] Flow noise params (scale, octaves, seed) change the pattern visibly
+- [ ] Attractors appear as amber dashed circles on the canvas overlay
+- [ ] `[Move]` button → next canvas click repositions that attractor
+- [ ] Attractor strength/radius sliders update overlay immediately
+- [ ] Row Gap / Col Gap sliders visually separate cells
+- [ ] Gap changes do not affect field values or animation timing
+- [ ] `noise-flow-dashes` template loads correctly
+- [ ] Existing templates still load correctly (backward compat)
+- [ ] Old presets load without error (optional field fallbacks work)
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 15: Animated Export (MP4 + GIF) — PLAN
+
+### What this phase builds
+
+Animated export of the current grid animation to MP4 (H.264) and GIF.
+Frames are rendered offscreen using the same core functions as the live renderer.
+Encoding is a strict dynamic import — never bundled with the main app.
+UI lives in ExportPanel, below the static export controls.
+
+---
+
+### Architecture
+
+**No new store slices.** All state is read via `useStore.getState()` at export time.
+
+**Files to create:**
+- `src/renderers/export/AnimatedExportRenderer.ts` — `AnimatedExportConfig` + `renderFrames()`
+- `src/renderers/export/encoder.ts` — dynamic-import gatekeeper for ffmpeg.wasm + gif.js
+
+**Files to modify:**
+- `src/components/export/ExportPanel.tsx` — add animated section + state machine
+- `vite.config.ts` — add COOP/COEP headers (required for ffmpeg.wasm SharedArrayBuffer)
+- `package.json` — add `@ffmpeg/ffmpeg`, `@ffmpeg/util`, `gif.js`
+
+**Public assets to add:**
+- `public/gif.worker.js` — copy of `node_modules/gif.js/dist/gif.worker.js`
+  (gif.js spawns a Web Worker from a URL; this file must be publicly served)
+
+---
+
+### AnimatedExportConfig interface (in AnimatedExportRenderer.ts)
+
+Extends ExportConfig with motion fields needed per-frame:
+
+```ts
+interface AnimatedExportConfig extends ExportConfig {
+  // Export clip settings
+  animFormat: 'mp4' | 'gif';
+  exportDuration: number;   // total clip length in seconds (from UI)
+  fps: 24 | 30 | 60;
+  exportScale: 1 | 2;       // scale multiplier (1× = widthPx, 2× = widthPx*2)
+  // Motion (from store) — needed to reproduce per-frame animation
+  animationType: AnimationType;
+  animDuration: number;     // store's `duration` — seconds per animation cycle
+  delayValues: Float32Array;
+  easing: EasingType;
+  amplitude: number;
+}
+```
+
+ExportConfig already contains: cells, activeCells, rows, cols, cellSize, rowGap, colGap,
+markType, rotation, opacity, markOptions, sizeMode/config, dashLengthMode/config,
+dashThicknessMode/config, fieldValues, fieldType, backgroundColor, colorMode,
+primaryColor, gradient, paletteStops, backgroundMode.
+
+---
+
+### renderFrames() in AnimatedExportRenderer.ts
+
+```ts
+export async function renderFrames(
+  cfg: AnimatedExportConfig,
+  onProgress: (p: number) => void,
+  signal: AbortSignal,
+): Promise<HTMLCanvasElement[]>
+```
+
+Algorithm:
+```
+totalFrames = Math.ceil(cfg.exportDuration * cfg.fps)
+widthPx = cfg.cols ... (same fit logic as ExportRenderer)
+frames: HTMLCanvasElement[] = []
+
+for frameIndex = 0 .. totalFrames-1:
+  if signal.aborted → throw AbortError
+
+  t = frameIndex / cfg.fps  (seconds into clip)
+
+  for each active cell i:
+    delay = delayValues[i]
+    rawPhase = (t / animDuration) - delay
+    phase = ((rawPhase % 1) + 1) % 1
+    animValue = applyEasing(phase, easing)
+
+    // compute scaleMult / opacityMult from animationType (same switch as CanvasRenderer)
+    drawSize = resolvedSize * scaleMult
+    drawOpacity = opacity * opacityMult
+    drawMark(ctx, ..., drawSize, ..., drawOpacity, ...)
+
+  transfer frame to HTMLCanvasElement, push to frames[]
+
+  // Yield every 10 frames to keep UI responsive
+  if (frameIndex % 10 === 9):
+    await new Promise(r => setTimeout(r, 0))
+    onProgress((frameIndex + 1) / totalFrames * 0.6)  // 0–60% = rendering phase
+
+return frames
+```
+
+Notes:
+- Use `new OffscreenCanvas(w, h)` for rendering. Transfer to HTMLCanvasElement via
+  `ctx.drawImage(offscreen, 0, 0)` on a new `document.createElement('canvas')`.
+- Reuse the same OffscreenCanvas for every frame — clear with `clearRect` before each frame.
+- Module-level `_scratchDash` for zero allocation (same pattern as ExportRenderer).
+- The fit + gap + stride geometry is identical to `renderToCanvas()` in ExportRenderer.
+
+---
+
+### encoder.ts — dynamic import gatekeeper
+
+This file MUST be loaded only via `await import('@/renderers/export/encoder')`.
+NEVER import it at the top of any file.
+
+```ts
+// src/renderers/export/encoder.ts
+
+export async function encode(
+  frames: HTMLCanvasElement[],
+  cfg: AnimatedExportConfig,
+  onProgress: (p: number) => void,
+): Promise<Blob> {
+  if (cfg.animFormat === 'mp4') {
+    return encodeMp4(frames, cfg, onProgress);
+  } else {
+    return encodeGif(frames, cfg, onProgress);
+  }
+}
+
+async function encodeMp4(frames, cfg, onProgress): Promise<Blob> {
+  const { FFmpeg } = await import('@ffmpeg/ffmpeg');
+  const { fetchFile, toBlobURL } = await import('@ffmpeg/util');
+  const ffmpeg = new FFmpeg();
+  // Load single-thread core from CDN (no COOP/COEP dependency for data)
+  const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+  await ffmpeg.load({
+    coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+    wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+  });
+  ffmpeg.on('progress', ({ progress }) => onProgress(0.6 + progress * 0.4));
+
+  // Write each frame as PNG
+  for (let i = 0; i < frames.length; i++) {
+    const blob = await new Promise<Blob>(r => frames[i].toBlob(b => r(b!), 'image/png'));
+    await ffmpeg.writeFile(`frame${String(i).padStart(4, '0')}.png`, await fetchFile(blob));
+  }
+
+  await ffmpeg.exec([
+    '-framerate', String(cfg.fps),
+    '-i', 'frame%04d.png',
+    '-c:v', 'libx264',
+    '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart',
+    'output.mp4',
+  ]);
+
+  const data = await ffmpeg.readFile('output.mp4');
+  return new Blob([data], { type: 'video/mp4' });
+}
+
+async function encodeGif(frames, cfg, onProgress): Promise<Blob> {
+  const GIF = (await import('gif.js')).default;
+  const gif = new GIF({
+    workers: 2,
+    quality: 10,
+    workerScript: '/gif.worker.js',
+  });
+  gif.on('progress', (p: number) => onProgress(0.6 + p * 0.4));
+  for (const frame of frames) {
+    gif.addFrame(frame, { delay: Math.round(1000 / cfg.fps) });
+  }
+  return new Promise<Blob>(resolve => {
+    gif.on('finished', (blob: Blob) => resolve(blob));
+    gif.render();
+  });
+}
+```
+
+---
+
+### ExportPanel.tsx changes
+
+**New state added (animated section only):**
+```ts
+type AnimFormat = 'mp4' | 'gif';
+type AnimFps = 24 | 30 | 60;
+type AnimScale = 1 | 2;
+type ExportStatus = 'idle' | 'rendering' | 'encoding' | 'done' | 'cancelled';
+
+const [animFormat, setAnimFormat] = useState<AnimFormat>('mp4');
+const [animDuration, setAnimDuration] = useState(3);   // seconds
+const [animFps, setAnimFps] = useState<AnimFps>(30);
+const [animWidth, setAnimWidth] = useState(1500);
+const [animScale, setAnimScale] = useState<AnimScale>(1);
+const [exportStatus, setExportStatus] = useState<ExportStatus>('idle');
+const [exportProgress, setExportProgress] = useState(0);  // 0..1
+const abortControllerRef = useRef<AbortController | null>(null);
+```
+
+**Progress bar — transform only (CLAUDE.md rule: never animate width):**
+```tsx
+<div className="relative h-1 bg-white/10 rounded overflow-hidden">
+  <div
+    className="absolute inset-y-0 left-0 w-full bg-white/50 rounded origin-left transition-transform"
+    style={{ transform: `scaleX(${exportProgress})` }}
+  />
+</div>
+```
+
+**startAnimatedExport() — strict dynamic import:**
+```ts
+async function startAnimatedExport() {
+  const controller = new AbortController();
+  abortControllerRef.current = controller;
+  setExportStatus('rendering');
+  setExportProgress(0);
+  try {
+    const frames = await renderFrames(cfg, setExportProgress, controller.signal);
+    if (controller.signal.aborted) return;
+    setExportStatus('encoding');
+    const { encode } = await import('../../renderers/export/encoder');
+    const blob = await encode(frames, cfg, setExportProgress);
+    if (controller.signal.aborted) return;
+    const ts = Date.now();
+    triggerDownload(blob, `motif-${ts}.${cfg.animFormat}`);
+    setExportStatus('done');
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') {
+      setExportStatus('cancelled');
+    } else {
+      console.error('Export failed:', e);
+      setExportStatus('idle');
+    }
+  } finally {
+    abortControllerRef.current = null;
+    // Reset to idle after a short delay for UX
+    setTimeout(() => setExportStatus('idle'), 1500);
+  }
+}
+```
+
+**cancelExport():**
+```ts
+function cancelExport() {
+  abortControllerRef.current?.abort();
+  setExportStatus('cancelled');
+}
+```
+
+**UI layout (animated section, below static section):**
+```
+[divider]
+Animated          ← section label
+Format   [MP4] [GIF]
+Duration  [3]s
+FPS       [24] [30] [60]
+Width     [1500]px
+Scale     [1×] [2×]
+[Start Export] / [Cancel]  ← toggled by status
+[progress bar]              ← visible only during rendering/encoding
+Output: 1500 × 1125px · 90 frames
+```
+
+---
+
+### vite.config.ts changes
+
+Add COOP/COEP headers to both dev server and preview
+(required for ffmpeg.wasm SharedArrayBuffer in multi-thread mode):
+
+```ts
+server: {
+  headers: {
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+  }
+},
+preview: {
+  headers: {
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+  }
+},
+```
+
+Note: COOP/COEP can break OAuth popups or third-party embeds; this tool has neither,
+so it is safe.
+
+---
+
+### Implementation steps
+
+- [ ] Step 1 — Install packages:
+  `npm install @ffmpeg/ffmpeg @ffmpeg/util gif.js`
+  (`@ffmpeg/core` is loaded from CDN at runtime — no install needed)
+  Check if `@types/gif.js` exists; if not, write a minimal `declare module 'gif.js'` in
+  `src/types/gif.js.d.ts`.
+
+- [ ] Step 2 — Copy gif.worker.js to public/:
+  `cp node_modules/gif.js/dist/gif.worker.js public/gif.worker.js`
+  Must be re-done if gif.js is reinstalled. Note this in plan.
+
+- [ ] Step 3 — Add COOP/COEP headers to vite.config.ts
+
+- [ ] Step 4 — Create `src/renderers/export/AnimatedExportRenderer.ts`:
+  - `AnimatedExportConfig` interface
+  - `renderFrames(cfg, onProgress, signal)` using OffscreenCanvas
+  - Same fit/stride/gap geometry as ExportRenderer
+  - Same animation math as CanvasRenderer (per-cell phase → scaleMult/opacityMult)
+  - Yield every 10 frames; check abort signal each batch
+
+- [ ] Step 5 — Create `src/renderers/export/encoder.ts`:
+  - `encode(frames, cfg, onProgress): Promise<Blob>`
+  - MP4 path: dynamic `@ffmpeg/ffmpeg` + `@ffmpeg/util`, CDN core load, H.264
+  - GIF path: dynamic `gif.js`, `/gif.worker.js`, looping output
+
+- [ ] Step 6 — Update `src/components/export/ExportPanel.tsx`:
+  - Add animated section below existing static section
+  - New local state: animFormat, animDuration, animFps, animWidth, animScale,
+    exportStatus, exportProgress, abortControllerRef
+  - Build AnimatedExportConfig snapshot from useStore.getState() at export time
+  - `startAnimatedExport()` with strict dynamic import of encoder
+  - `cancelExport()` calls abortController.abort()
+  - Progress bar using transform: scaleX() — never width
+  - Status-driven UI: idle → Start Export button; rendering/encoding → progress + Cancel
+
+- [ ] Step 7 — `tsc --noEmit` — zero errors
+
+- [ ] Step 8 — `vite build --report` — verify encoder is a separate chunk:
+  - `@ffmpeg/ffmpeg` absent from main chunk
+  - `gif.js` absent from main chunk
+  - `encoder.ts` in its own dynamic chunk
+
+- [ ] Step 9 — Manual smoke test: MP4 export
+  - 10×10 grid, pulse animation, 2s, 24fps, 1500px → download → plays in VLC/browser
+
+- [ ] Step 10 — Manual smoke test: GIF export
+  - Same config → download → loops correctly in browser
+
+- [ ] Step 11 — Verify editor responsiveness during export
+  - Start a long export (5s, 60fps), immediately use sliders → no freeze
+
+---
+
+### Acceptance Checks
+
+- [ ] MP4 export downloads a valid file
+- [ ] MP4 plays correctly in a standard video player
+- [ ] GIF export downloads a valid file
+- [ ] GIF loops correctly in a browser
+- [ ] Export at 1500px resolves correctly
+- [ ] Export at 2× scale (3000px) completes without crash
+- [ ] Progress bar updates during both rendering and encoding
+- [ ] Cancel button stops export cleanly and resets to idle
+- [ ] Main editor remains fully interactive during export
+- [ ] Sliders and controls work while export is running
+- [ ] ffmpeg.wasm absent from main bundle (vite build --report)
+- [ ] gif.js absent from main bundle (vite build --report)
+- [ ] Animated export encoder is a separate bundle chunk
+- [ ] Export section lives in the right panel — not a modal
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 14: Export v2 (Developer Exports) — PLAN
+
+### What this phase builds
+
+Two developer-targeted export formats added to the existing Export section:
+1. **React component** — a single self-contained `.tsx` file, zero external
+   dependencies, drops into any React project and renders/animates immediately.
+2. **CSS Loader** — a single self-contained `.html` file with pure CSS animations,
+   no JavaScript, works in any modern browser.
+
+The existing format selector (SVG | PNG) is extended to (SVG | PNG | React | CSS).
+Controls below the selector change based on format. No new panel or modal.
+
+---
+
+### Architecture
+
+**No new store slices.** Both exporters are pure functions — they take a config
+snapshot from `useStore.getState()` at export time and return a string.
+
+**Files to create:**
+- `src/renderers/export/ReactExporter.ts` — generates the `.tsx` string
+- `src/renderers/export/CssExporter.ts` — generates the `.html` string
+
+**Files to modify:**
+- `src/components/export/ExportPanel.tsx` — extend format selector + new controls
+
+---
+
+### ReactExporter.ts
+
+**Function signature:**
+```ts
+export function generateReactComponent(
+  cfg: ExportConfig,
+  delayValues: Float32Array,
+  exportWidth: number,
+  exportHeight: number,
+  includeAnimation: boolean,
+  animationType: AnimationType,
+  animDuration: number,
+  easing: EasingType,
+  amplitude: number,
+): string
+```
+
+**Generated file structure:**
+
+The output is a single readable `.tsx` file with:
+1. Header comment (generated by GridMotion, timestamp)
+2. Single import: `import React, { useRef, useEffect } from 'react';`
+3. `const CFG = { ... } as const` — all config values baked in
+4. `const CELLS` — array of `[row, col, fieldVal, delay]` tuples, one per active cell
+   (inactive cells excluded). Format: `const CELLS: [number, number, number, number][] = [...]`
+5. Inlined rendering utilities (no external imports):
+   - `applyEasing(t)` — uses CFG.easing, single closure
+   - `resolveSize(fieldVal)` — uses CFG sizeMode/sizeConfig
+   - `resolveColor(fieldVal)` — uses CFG colorMode/colors
+   - `resolveMapping(mode, base, config, fieldVal)` — for dash dims
+   - `drawMark(ctx, x, y, size, rotation, opacity, dashLen, dashThick, dashCap, color)` — full mark draw
+6. `interface Props { width?: number; height?: number; className?: string; }`
+7. `export default function GridMotionCanvas({ width = CFG.defaultWidth, height = CFG.defaultHeight, className }: Props)`
+   - `useEffect` with canvas setup + rAF loop (or single frame if !includeAnimation)
+   - cleanup: `return () => cancelAnimationFrame(rafId)`
+   - `return <canvas ref={canvasRef} width={width} height={height} className={className} />`
+
+**Layout math in the component (same as ExportRenderer):**
+```
+sourceTotalW = cols * cellSize + max(0, cols-1) * colGap
+fitScale     = min(width / sourceTotalW, height / sourceTotalH)
+exportCellSize = cellSize * fitScale
+exportColGap   = colGap * fitScale
+strideX = exportCellSize + exportColGap
+...
+offsetX = (width - gridW) / 2
+```
+
+**Animation math in the component (same as CanvasRenderer):**
+```
+const elapsed = (now - startTime) / 1000
+const delay = cell[3]
+const rawPhase = (elapsed / CFG.animDuration) - delay
+const phase = ((rawPhase % 1) + 1) % 1
+const t = applyEasing(phase)
+// scaleMult / opacityMult from animationType switch
+drawSize = resolvedSize * scaleMult
+drawOpacity = CFG.opacity * opacityMult
+```
+
+**Key output properties:**
+- Formatted with 2-space indentation
+- No minification
+- CELLS array values rounded to 4 decimal places (e.g., `[2, 5, 0.3142, 0.0157]`)
+- CFG values printed as their literal types (strings quoted, numbers unquoted, booleans unquoted)
+- File always ends with a newline
+
+---
+
+### CssExporter.ts
+
+**Function signature:**
+```ts
+export const CSS_MAX_CELLS = 1600; // 40×40
+
+export function generateCssLoader(
+  cfg: ExportConfig,
+  delayValues: Float32Array,
+  displayWidth?: number,   // default 600
+): string
+```
+
+**Supported mark types:** `dot` → `border-radius: 50%`, `pixel` → `border-radius: 0`
+All others fall back to `dot`. (Caller shows warning; exporter always produces valid output.)
+
+**Supported animation types:**
+- `pulse` → `@keyframes gm-pulse { 0%,100% { transform: scale(1) } 50% { transform: scale(Xampl) } }`
+- `sweep` → `@keyframes gm-sweep { 0%,49% { transform: scale(Xhi) } 50%,100% { transform: scale(Xlo) } }`
+- `glow`  → `@keyframes gm-glow { 0%,100% { opacity: 0.15 } 50% { opacity: 1 } }`
+- `wave`, `ripple` → mapped to `pulse` (same keyframes)
+- `none` → no animation class on cells
+
+**Generated file structure:**
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GridMotion Loader</title>
+  <!-- Generated by GridMotion — [timestamp] -->
+  <style>
+    /* Reset */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    /* Page */
+    body { margin: 0; display: flex; align-items: center; justify-content: center;
+           min-height: 100vh; background: [backgroundColor]; }
+
+    /* Grid container */
+    .gm-grid { position: relative; width: [gridW]px; height: [gridH]px; }
+
+    /* Cells — base style */
+    .gm-cell { position: absolute; background: [primaryColor]; border-radius: [0|50%]; }
+
+    /* Keyframe animation */
+    @keyframes gm-[animName] { ... }
+
+    /* Animated cells */
+    .gm-cell { animation: gm-[animName] [duration]s [easing] infinite; }
+  </style>
+</head>
+<body>
+  <div class="gm-grid">
+    <div class="gm-cell" style="left:[x]px; top:[y]px; width:[w]px; height:[h]px; animation-delay:[d]s;"></div>
+    <!-- ... one div per active cell ... -->
+  </div>
+</body>
+</html>
+```
+
+**Coordinate math (same fit+gap approach):**
+- `displayWidth` = 600 (default)
+- `displayHeight` = `Math.round(displayWidth * rows/cols)`
+- `sourceTotalW = cols * cellSize + max(0, cols-1) * colGap`
+- `fitScale = min(displayWidth / sourceTotalW, displayHeight / sourceTotalH)`
+- `cellPx = cellSize * fitScale` — pixel size of each cell in the display
+- `strideX = cellPx + colGap * fitScale`
+- `left = offsetX + col * strideX + 1` (inset=1)
+- `top = offsetY + row * strideY + 1`
+- `w = h = Math.max(1, cellPx - 2)` (1px inset each side)
+
+---
+
+### ExportPanel.tsx changes
+
+**Extended format type:**
+```ts
+type ExportFormat = 'svg' | 'png' | 'react' | 'css';
+```
+
+**Format pills:** [SVG] [PNG] [React] [CSS]
+
+**Conditional sections (replacing the current conditional Scale section):**
+
+- Dimensions + Lock + Background + Scale: only shown for `svg` or `png`
+- React controls: shown only when `format === 'react'`
+  - Width input (default 800), Height input (default 800)
+  - "Include animation" toggle (default: on)
+- CSS controls: shown only when `format === 'css'`
+  - Warning when `cellCount > CSS_MAX_CELLS`
+  - Warning when mark type unsupported (dash/triangle/diamond)
+  - (No dimension controls — CSS auto-sizes to 600px display)
+
+**Export button label:**
+- svg → "Export SVG"
+- png → "Export PNG"
+- react → "Export React Component"
+- css → "Export CSS Loader"
+
+**`handleExport()` — new cases:**
+```ts
+case 'react': {
+  // build delayValues from store state
+  const cells = generateGrid(s.rows, s.cols, 1);
+  const fieldValues = computeField(cells, { ... });
+  const randomValues = new Float32Array(cells.length).map(() => Math.random());
+  const delayValues = computeDelays(fieldValues, randomValues, s.delayStep, s.jitter);
+  const tsx = generateReactComponent(cfg, delayValues, reactWidth, reactHeight,
+    includeAnimation, s.animationType, s.duration, s.easing, s.amplitude);
+  triggerDownload(new Blob([tsx], { type: 'text/plain' }), 'GridMotionCanvas.tsx');
+  break;
+}
+case 'css': {
+  const html = generateCssLoader(cfg, delayValues);
+  triggerDownload(new Blob([html], { type: 'text/html' }), 'motif-loader.html');
+  break;
+}
+```
+
+---
+
+### Implementation steps
+
+- [ ] Step 1 — Create `src/renderers/export/ReactExporter.ts`:
+  - `generateReactComponent()` returning a complete `.tsx` string
+  - Inlines: `applyEasing`, `resolveSize`, `resolveColor`, `resolveMapping`, `drawMark`
+  - CELLS array: one tuple per active cell `[row, col, fieldVal, delay]`
+  - Static or animated rAF loop in useEffect
+  - Layout geometry: same fit+gap formula as ExportRenderer
+
+- [ ] Step 2 — Create `src/renderers/export/CssExporter.ts`:
+  - `generateCssLoader()` returning a complete `.html` string
+  - `CSS_MAX_CELLS = 1600` exported constant
+  - Mark type → border-radius mapping
+  - Animation type → @keyframes mapping (wave/ripple → pulse fallback)
+  - One `<div>` per active cell with exact pixel position + animation-delay
+
+- [ ] Step 3 — Update `src/components/export/ExportPanel.tsx`:
+  - Extend `ExportFormat` type to `'svg' | 'png' | 'react' | 'css'`
+  - Add [React] [CSS] pills to format selector
+  - Add React export state: `reactWidth`, `reactHeight`, `includeAnimation`
+  - Add CSS export warning display logic
+  - Extend `handleExport()` with React and CSS cases
+  - Conditionally show/hide controls per format
+  - Import `generateReactComponent` from ReactExporter
+  - Import `generateCssLoader`, `CSS_MAX_CELLS` from CssExporter
+
+- [ ] Step 4 — `tsc --noEmit` — zero errors
+
+- [ ] Step 5 — Manual smoke test: React export
+  - Use default 20×20 grid, pulse animation, export
+  - Verify file downloads as `GridMotionCanvas.tsx`
+  - Verify file is readable and well-formatted
+
+- [ ] Step 6 — Manual smoke test: CSS export
+  - Same grid, export as CSS Loader
+  - Verify file downloads as `motif-loader.html`
+  - Open in browser — confirm it renders and animates
+
+---
+
+### Acceptance Checks
+
+**React Component Export**
+- [ ] Downloads a valid .tsx file
+- [ ] File has no external imports except React hooks
+- [ ] Component renders correctly in a fresh Vite + React project
+- [ ] Animation runs correctly if motion was active
+- [ ] Width and height props work correctly
+- [ ] Output is readable and not minified
+- [ ] Default export is GridMotionCanvas
+- [ ] Cell gap is correctly reproduced in the component
+
+**CSS Loader Export**
+- [ ] Downloads a valid .html file
+- [ ] File has no JavaScript
+- [ ] Renders correctly when opened directly in a browser
+- [ ] Animation runs via CSS @keyframes only
+- [ ] animation-delay per cell reflects field value * delayStep
+- [ ] Warning shown when cellCount > 1600
+- [ ] Warning shown when mark type is unsupported
+- [ ] Works in Chrome, Firefox, and Safari
+- [ ] Output is readable and indented
+
+**General**
+- [ ] Format selector correctly shows/hides relevant controls
+- [ ] Both exports are user-initiated only
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 16: Formula Mode — PLAN
+
+### What this phase builds
+
+A sandboxed per-cell formula evaluator that lets users drive mark size, opacity,
+rotation, and animation delay with arbitrary mathematical expressions. Formula
+Mode is a toggle: when off, all existing controls work normally. When on, formula
+inputs replace the relevant store-driven values, evaluated per cell per frame for
+t-dependent formulas and once per cell for static ones.
+
+---
+
+### Architecture
+
+**New files:**
+- `src/core/formula.ts` — pure evaluator: compile, eval, geometry, benchmarking
+- `src/store/slices/formula.ts` — formula mode state
+- `src/components/controls/FormulaControls.tsx` — formula UI
+
+**Modified files:**
+- `src/store/index.ts` — add FormulaSlice, wire setters
+- `src/components/controls/ControlsPanel.tsx` — add Formula section
+- `src/components/canvas/CanvasPanel.tsx` — geometry refs, formula refs, subscribe, rAF eval
+- `src/renderers/standard/CanvasRenderer.ts` — accept 4 optional formula override arrays
+
+No changes to PixiJS renderer — formula mode is disabled in performance mode.
+
+---
+
+### `src/core/formula.ts` — pure module
+
+**Sandbox approach:** `new Function` with explicit parameter list. All dangerous
+globals are shadowed by local `var` declarations inside the function body.
+`Math` is passed as a safe argument (only Math.* functions exposed).
+
+```ts
+// Shadowed globals — declared as undefined inside function body
+const BLOCKED = ['window','document','globalThis','self','frames','parent',
+  'fetch','XMLHttpRequest','WebSocket','localStorage','sessionStorage',
+  'indexedDB','crypto','navigator','location','history',
+  'setTimeout','setInterval','clearTimeout','clearInterval',
+  'requestAnimationFrame','cancelAnimationFrame','console'];
+
+export type FormulaFn = (
+  x: number, y: number, nx: number, ny: number,
+  d: number, a: number, t: number, i: number,
+  Math: typeof Math,
+) => number;
+
+export function compileFormula(formula: string): FormulaFn | null;
+// Returns null on syntax error or if formula.length > 500
+// Tests compiled fn with dummy values to catch immediate runtime errors
+// Formula body: "use strict"; var window=undefined; ... return (formula);
+
+export function evalFormula(fn: FormulaFn, x, y, nx, ny, d, a, t, i): number;
+// try/catch → 0 on any error; clamps output to 0..1
+
+export function evalFormulaRotation(fn, x, y, nx, ny, d, a, t, i): number;
+// Same but clamps to 0..360
+
+export function isTimeDependentFormula(formula: string): boolean;
+// /\bt\b/.test(formula) — true if formula references t variable
+
+export function computeGeometryArrays(
+  cells: Cell[], origin: FieldOrigin, rows: number, cols: number
+): { dValues: Float32Array; aValues: Float32Array };
+// d[i] = normalized euclidean distance from origin (0..1, max = half-diagonal)
+// a[i] = atan2(ny - origin.y, nx - origin.x) + Math.PI (0..2π)
+
+export function evaluateFormulaIntoArray(
+  fn: FormulaFn,
+  cells: Cell[],
+  dValues: Float32Array,
+  aValues: Float32Array,
+  rows: number, cols: number,
+  t: number,
+  out: Float32Array,
+  isRotation: boolean,
+): void;
+// Fills pre-allocated `out` — zero allocation per call
+// nx = cell.col / (cols - 1), ny = cell.row / (rows - 1)
+
+export function benchmarkFormulaMs(
+  fn: FormulaFn,
+  cells: Cell[],
+  dValues: Float32Array,
+  aValues: Float32Array,
+  rows: number, cols: number,
+): number;
+// Evaluates all cells once with t=0, returns elapsed ms
+```
+
+**Formula presets (10 total):**
+```ts
+export const SCALE_PRESETS = [
+  { name: 'Radial pulse',  formula: 'Math.sin(d * Math.PI * 4 + t) * 0.5 + 0.5' },
+  { name: 'Row wave',      formula: 'Math.sin(ny * Math.PI * 6 + t) * 0.5 + 0.5' },
+  { name: 'Noise-like',    formula: 'Math.abs(Math.sin(x * 0.5 + t) * Math.cos(y * 0.5))' },
+  { name: 'Center burst',  formula: 'Math.pow(1 - d, 2 + Math.sin(t))' },
+];
+export const OPACITY_PRESETS = [
+  { name: 'Sweep',   formula: 'Math.max(0, Math.sin(nx * Math.PI + t))' },
+  { name: 'Flicker', formula: 'Math.abs(Math.sin(i * 0.3 + t * 2))' },
+];
+export const ROTATION_PRESETS = [
+  { name: 'Spin field',   formula: 'a * (180 / Math.PI) + t * 30' },
+  { name: 'Radial twist', formula: 'd * 360 + t * 20' },
+];
+export const DELAY_PRESETS = [
+  { name: 'Ripple',    formula: 'd * 2' },
+  { name: 'Diagonal', formula: '(nx + ny) * 1.5' },
+];
+```
+
+---
+
+### `src/store/slices/formula.ts`
+
+```ts
+export interface FormulaSlice {
+  formulaMode: boolean;
+  scaleFormula: string;
+  opacityFormula: string;
+  rotationFormula: string;
+  delayFormula: string;
+  slowFormulaWarning: string | null;
+  setFormulaMode: (v: boolean) => void;
+  setScaleFormula: (v: string) => void;
+  setOpacityFormula: (v: string) => void;
+  setRotationFormula: (v: string) => void;
+  setDelayFormula: (v: string) => void;
+  setSlowFormulaWarning: (v: string | null) => void;
+}
+export const formulaDefaults = {
+  formulaMode: false,
+  scaleFormula: '', opacityFormula: '',
+  rotationFormula: '', delayFormula: '',
+  slowFormulaWarning: null,
+};
+```
+
+---
+
+### CanvasPanel formula integration (rAF-safe)
+
+**New refs:**
+- `geometryRef` — `{ dValues: Float32Array, aValues: Float32Array }`
+- `formulaScaleRef / formulaOpacityRef / formulaRotationRef / formulaDelayRef` — `Float32Array | null`
+- `compiledScaleRef / compiledOpacityRef / compiledRotationRef / compiledDelayRef` — `FormulaFn | null`
+- `scaleTDepRef / opacityTDepRef / rotationTDepRef / delayTDepRef` — `boolean` (t-dependency flags)
+
+**`recomputeGeometry()`:** called in `regenerate()` and field subscribe (origin change).
+
+**Formula subscribe `useEffect`:** On formula string change:
+1. Compile → store in compiledRef (null if empty or invalid)
+2. Set tDep flag
+3. If compiled + not t-dependent: call `evaluateFormulaIntoArray` immediately
+4. If compiled: benchmark → if > 16ms, setSlowFormulaWarning + null compiledRef
+
+**Grid size change:** Re-allocate formula Float32Arrays to new `cells.length`.
+
+**rAF t-dependent block (zero allocation):**
+```ts
+if (formulaMode) {
+  const t = elapsedRef.current;
+  const { dValues, aValues } = geometryRef.current;
+  if (compiledScaleRef.current && scaleTDepRef.current && formulaScaleRef.current)
+    evaluateFormulaIntoArray(compiledScaleRef.current, cells, dValues, aValues, rows, cols, t, formulaScaleRef.current, false);
+  // ... opacity, rotation, delay
+}
+```
+
+---
+
+### renderStandard formula override (in active cell branch)
+
+```ts
+const resolvedSize = formulaScaleValues
+  ? Math.max(1, (formulaScaleValues[i] ?? 0.5) * cellSize)
+  : Math.max(1, resolveSize(...) * cellSize);
+
+const baseOpacity = formulaOpacityValues ? (formulaOpacityValues[i] ?? opacity) : opacity;
+const cellRotation = formulaRotationValues ? (formulaRotationValues[i] ?? rotation) : (isFlowNoise ? fieldVal * 360 : rotation);
+const delay = formulaDelayValues ? (formulaDelayValues[i] ?? 0) : (i < delayValues.length ? delayValues[i] : 0);
+```
+
+---
+
+### Steps
+
+- [ ] Step 1 — Create `src/core/formula.ts` (pure module, no imports from React/store/DOM)
+- [ ] Step 2 — Create `src/store/slices/formula.ts`
+- [ ] Step 3 — Update `src/store/index.ts` (add FormulaSlice, wire 6 setters)
+- [ ] Step 4 — Update `src/renderers/standard/CanvasRenderer.ts` (4 override params)
+- [ ] Step 5 — Update `src/components/canvas/CanvasPanel.tsx` (geometry + formula integration)
+- [ ] Step 6 — Create `src/components/controls/FormulaControls.tsx`
+- [ ] Step 7 — Update `src/components/controls/ControlsPanel.tsx` (add Formula section)
+- [ ] Step 8 — `tsc --noEmit` — zero errors
+- [ ] Step 9 — Manual smoke test
+
+---
+
+### Acceptance Checks
+
+- [ ] Formula Mode toggle switches between formula and normal controls
+- [ ] Scale formula drives mark size correctly per cell
+- [ ] Opacity formula drives mark opacity correctly per cell
+- [ ] Rotation formula drives mark rotation correctly per cell
+- [ ] Delay formula drives animation delay correctly per cell
+- [ ] t variable updates in real time with animation time
+- [ ] All 10 formula presets evaluate and produce correct visuals
+- [ ] Invalid formula shows red border and error message
+- [ ] Valid formula shows green border and value preview
+- [ ] Formulas cannot access window, document, or globalThis
+- [ ] Formula output is always clamped to valid range
+- [ ] Slow formula triggers warning and disables gracefully
+- [ ] Switching formula mode off restores normal controls
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 17: Sharing — PLAN
+
+### Infrastructure Assessment
+
+No backend exists. GridMotion is a pure client-side Vite SPA with no server, API,
+or database. Two sharing mechanisms are available without backend infrastructure:
+
+1. **Copy Preset JSON** — serialize current state to JSON, copy to clipboard.
+   Always available. Recipient imports manually (or pastes to developer).
+2. **Shareable URL** — compress+base64-encode the state, put in `?share=` query
+   param. Works client-side only. App decodes on load and restores state.
+   Guard: if encoded string > 2000 chars, disable link sharing and show warning.
+
+---
+
+### Architecture
+
+**New files:**
+- `src/core/share.ts` — pure serialization/deserialization (no DOM, no React)
+- `src/components/controls/SharePanel.tsx` — share UI (Copy JSON, Copy Link)
+
+**Modified files:**
+- `src/components/controls/ControlsPanel.tsx` — add Share section
+- `src/main.tsx` — detect `?share=` on startup, decode + apply state
+
+**Dependency:**
+- `lz-string` (4KB gzipped, URL-safe compression) — `npm install lz-string`
+  TypeScript types: `npm install --save-dev @types/lz-string`
+
+---
+
+### `src/core/share.ts` — pure module
+
+```ts
+import LZString from 'lz-string';
+
+// The payload type mirrors savePreset but without id/name/createdAt
+export interface SharePayload {
+  v: 1;                         // schema version for forward-compat
+  grid: { rows, cols, cellSize, rowGap, colGap };
+  marks: { markType, rotation, opacity, markOptions, sizeMode, sizeConfig,
+           dashLengthMode, dashLengthConfig, dashThicknessMode, dashThicknessConfig };
+  field: { fieldType, origin, modifiers, flowNoise, attractors };
+  motion: { animationType, duration, delayStep, easing, amplitude, jitter };
+  color: { primaryColor, backgroundColor, mappingMode, gradient, paletteStops,
+           glowEnabled, glowStrength, blurAmount };
+  activeCells: string[];        // sorted cell IDs (same as preset.mask.activeCells)
+}
+
+export function encodeSharePayload(state: StoreState): string;
+// JSON.stringify → LZString.compressToEncodedURIComponent
+// Returns URL-safe compressed string
+
+export function decodeSharePayload(encoded: string): SharePayload | null;
+// LZString.decompressFromEncodedURIComponent → JSON.parse → validate v===1
+// Returns null on any error
+
+export function buildShareUrl(payload: string): string;
+// `${window.location.origin}${window.location.pathname}?share=${payload}`
+
+export const SHARE_URL_MAX_CHARS = 2000;
+```
+
+---
+
+### Startup URL detection in `src/main.tsx`
+
+```ts
+// After React root renders, before first paint:
+const params = new URLSearchParams(window.location.search);
+const shareParam = params.get('share');
+if (shareParam) {
+  const payload = decodeSharePayload(shareParam);
+  if (payload) applySharePayload(payload);   // in share.ts, pure helper
+  // Clean URL (remove ?share= param so refresh doesn't re-apply)
+  window.history.replaceState({}, '', window.location.pathname);
+}
+```
+
+`applySharePayload(payload)` calls `useStore.setState({...})` — same pattern as
+`loadPreset`. Lives in `src/core/share.ts` (imports store).
+
+---
+
+### `src/components/controls/SharePanel.tsx`
+
+**Layout:**
+```
+┌──────────────────────────────────┐
+│  SHARE                            │  ← 11px uppercase header
+├──────────────────────────────────┤
+│  [  Copy Link  ]  [  Copy JSON  ] │  ← two sm buttons
+│  ⚠ Link too large — use JSON      │  ← shown if URL > 2000 chars
+│  ✓ Copied!                        │  ← brief success feedback (1.5s)
+└──────────────────────────────────┘
+```
+
+**Behavior:**
+- On render: compute encoded payload + URL length. If > 2000, disable Copy Link,
+  show warning.
+- Copy Link: `encodeSharePayload(useStore.getState())` → `buildShareUrl` →
+  `navigator.clipboard.writeText`. Brief "Copied!" label for 1.5s.
+- Copy JSON: `JSON.stringify(encodeSharePayload logic, null, 2)` of the full payload
+  → `navigator.clipboard.writeText`. Same brief "Copied!" label.
+- Uses `useState` for feedback only — no store changes.
+
+---
+
+### Steps
+
+- [ ] **1. `npm install lz-string` + `npm install --save-dev @types/lz-string`**
+- [ ] **2. Create `src/core/share.ts`** — `encodeSharePayload`, `decodeSharePayload`,
+        `buildShareUrl`, `applySharePayload`, `SHARE_URL_MAX_CHARS`
+- [ ] **3. Create `src/components/controls/SharePanel.tsx`** — Copy Link + Copy JSON,
+        size guard warning, Copied! feedback
+- [ ] **4. Update `src/components/controls/ControlsPanel.tsx`** — add Share section
+        (between Presets and Color sections)
+- [ ] **5. Update `src/main.tsx`** — detect `?share=` param, decode + apply state,
+        clean URL with `replaceState`
+- [ ] **6. `tsc --noEmit`** — zero errors
+
+---
+
+### Acceptance Checks
+
+- [ ] Copy JSON copies valid JSON to clipboard
+- [ ] Pasting copied JSON shows a parseable SharePayload (v:1 + all fields)
+- [ ] Copy Link copies a URL with `?share=` param to clipboard
+- [ ] Opening the copied URL in a new tab/window restores exact state
+  - Grid dimensions, active cells, mark type, field type, color, motion all match
+- [ ] URL is cleaned (no `?share=` in address bar after load)
+- [ ] If active cell count is very large and URL > 2000 chars: Copy Link is disabled
+  with warning; Copy JSON still works
+- [ ] "Copied!" feedback appears for ~1.5s then reverts
+- [ ] `lz-string` absent from PixiJS chunk (it's in main bundle — that's fine,
+  it's tiny)
+- [ ] `tsc --noEmit` passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 18: Final Polish and QA — PLAN
+
+### What this phase builds
+
+No new features — this phase hardens the existing build.
+Tasks: (1) tiered safe-limit warnings, (2) preset thumbnail generation and display,
+(3) viewport-fit on template load, (4) export warnings,
+(5) manual test suite, (6) bundle check, (7) governance updates.
+
+---
+
+### Infrastructure Assessment
+
+**No new dependencies required.** All changes use existing modules.
+- Thumbnail capture: `renderToCanvas` from `src/renderers/export/ExportRenderer.ts`
+  at 200×200, JPEG quality 0.7, stored as base64 data URL on `Preset.thumbnail`
+- Viewport fit on template load: add `viewportResetCount` number to store;
+  `loadTemplate` increments it; CanvasPanel subscribes and calls `handleFit()`.
+
+---
+
+### Task 1 — Tiered Grid Warnings (`GridControls.tsx`)
+
+Replace the single `overThreshold` boolean with three tiers:
+
+```
+const APPROACHING_THRESHOLD = Math.round(PERFORMANCE_THRESHOLD * 0.8); // 8000
+const VERY_LARGE = 40_000; // 200×200
+
+tier 0: cellCount < 8000       → show cell count in neutral white/30
+tier 1: 8000 ≤ cellCount < 10k → amber: "Large grid — switching to Performance renderer soon"
+tier 2: 10k ≤ cellCount < 40k  → amber: "Performance renderer active"
+tier 3: cellCount ≥ 40k        → red/orange: "Very large grid — performance may degrade"
+```
+
+Hard cap at 200 already exists in input handlers — no change needed.
+
+---
+
+### Task 1b — Effects Warnings (`ColorControls.tsx`)
+
+Below the glow strength slider (when `glowEnabled`), add:
+```
+glowStrength > 15 → amber: "High glow may affect performance"
+```
+
+Below the blur slider, add:
+```
+blurAmount > 8 → amber: "High blur may affect performance"
+```
+
+When both active simultaneously (`glowEnabled && blurAmount > 0`), add a combined
+warning below the blur section (in addition to individual warnings):
+```
+"Combined effects may reduce frame rate"
+```
+
+---
+
+### Task 1c — Export Warnings (`ExportPanel.tsx`)
+
+Animated export section — add warnings below the Width input:
+```
+(animWidth * animScale) > 3000 → amber: "Large export may take several minutes"
+```
+
+Below the Duration input:
+```
+animFormat === 'gif' && animDuration > 10 → amber: "Large GIF — consider MP4 for better file size"
+```
+
+---
+
+### Task 2 — Preset Thumbnails
+
+**Store change (`src/store/slices/preset.ts`):**
+- Add `thumbnail?: string` to `Preset` interface
+
+**Store change (`src/store/index.ts`):**
+- `savePreset(name, category, thumbnail?: string)` — accept and store thumbnail
+
+**PresetLibrary.tsx:**
+- In `handleSave()`: call a new `captureThumbnail()` helper before `savePreset`
+- `captureThumbnail()`: build minimal ExportConfig from `useStore.getState()`,
+  call `renderToCanvas(cfg, 200, 200, 1)`, call `.toDataURL('image/jpeg', 0.7)`.
+  Wrap in try/catch — on any failure return `undefined`.
+- Pass result to `savePreset(name, category, thumbnail)`
+- In the preset card: show `<img src={preset.thumbnail}>` as a 40×40 square
+  thumbnail on the left side of the card, with a placeholder (initials in a dark
+  box) when `thumbnail` is absent.
+
+---
+
+### Task 3 — Viewport Fit on Template Load
+
+**Store change (inline in `src/store/index.ts`):**
+- Add `viewportResetCount: number` to GridSlice (default 0)
+- `loadTemplate` increments `viewportResetCount` in its `set({})` call
+
+**CanvasPanel.tsx:**
+- Subscribe to `viewportResetCount` changes in a new `useEffect`:
+  when value increases, call `setTimeout(() => handleFit(), 50)` to let
+  `regenerate()` complete first.
+
+---
+
+### Task 4 — Manual Test Suite Checklist
+
+**20×20 small grid:**
+- [ ] All 5 mark types render correctly
+- [ ] All 6 animation types run at 60fps
+- [ ] All 10 field types produce correct distributions
+- [ ] Export SVG (1500px) — downloads, crisp in browser
+- [ ] Export PNG 1× and 4× — sharp, correct dimensions
+- [ ] React component export — valid .tsx
+- [ ] CSS loader export — valid .html, animates
+
+**80×80 medium grid:**
+- [ ] Standard renderer maintains 60fps during animation
+- [ ] All mark types render correctly
+- [ ] Flow field dashes look correct
+- [ ] Export PNG 2× (3000px) — completes without crash
+
+**200×200 large grid:**
+- [ ] Auto-switches to Performance renderer
+- [ ] PixiJS renderer maintains 60fps
+- [ ] All animation types run
+- [ ] Export PNG 1× (1500px) — completes
+- [ ] Animated MP4 at 1500px, 30fps, 5s — completes
+
+**Tiny marks (mark size ≤ 2px):**
+- [ ] Marks visible, not clipped
+- [ ] Performance renderer handles subpixel correctly
+
+**Flow field patterns:**
+- [ ] Flow Field Dashes preset produces visible flowing pattern
+- [ ] Attractor system produces visible pull/push effect
+- [ ] Noise scale and octave controls change the pattern
+
+**High-res static export:**
+- [ ] SVG crisp at 4000px
+- [ ] PNG sharp at 1500px, 3000px, 6000px
+- [ ] Cell gap correctly scaled in all sizes
+
+**Animated export:**
+- [ ] MP4 1500px 30fps 5s — completes, valid
+- [ ] GIF 800px 24fps 3s — completes, valid
+- [ ] Editor stays responsive during encoding
+
+**Preset/template consistency:**
+- [ ] Load preset A → B → A: all controls show correct values each time
+- [ ] Load template: viewport resets to fit-to-canvas
+
+---
+
+### Task 5 — Bug Fixes
+
+_Document bugs found during Task 4 testing here before fixing._
+
+---
+
+### Task 6 — Bundle Check
+
+```bash
+npm run build -- --report
+```
+
+- [ ] PixiJS absent from main bundle
+- [ ] ffmpeg.wasm absent from main bundle
+- [ ] gif.js absent from main bundle
+- [ ] Main bundle < 500kb gzipped
+
+---
+
+### Task 7 — Governance Updates
+
+- [ ] `CHANGELOG.md` — add Phase 18 / v1.0 complete entry
+- [ ] `tasks/todo.md` — mark all phases complete (Phases 0–18)
+- [ ] `tasks/lessons.md` — add any new lessons from Phase 18
+- [ ] `ARCHITECTURE.md` — review; update only if architectural decisions changed
+
+---
+
+### Files Modified
+
+| File | Change |
+|------|--------|
+| `src/components/controls/GridControls.tsx` | Tiered grid size warnings |
+| `src/components/controls/ColorControls.tsx` | Glow/blur/combined effects warnings |
+| `src/components/export/ExportPanel.tsx` | Export resolution and GIF duration warnings |
+| `src/store/slices/preset.ts` | Add `thumbnail?: string` to `Preset` |
+| `src/store/index.ts` | Update `savePreset`, add `viewportResetCount` to grid state |
+| `src/components/controls/PresetLibrary.tsx` | Thumbnail capture + display |
+| `src/components/canvas/CanvasPanel.tsx` | Subscribe to viewportResetCount, call handleFit |
+
+---
+
+### Steps
+
+- [x] **Step 1** — Grid warnings in `GridControls.tsx` (3 tiers)
+- [x] **Step 2** — Effects warnings in `ColorControls.tsx`
+- [x] **Step 3** — Export warnings in `ExportPanel.tsx`
+- [x] **Step 4** — `Preset` type + `savePreset` signature update
+- [x] **Step 5** — Thumbnail capture and display in `PresetLibrary.tsx`
+- [x] **Step 6** — `viewportResetCount` in store + CanvasPanel fit subscribe
+- [x] **Step 7** — `tsc --noEmit` — zero errors
+- [ ] **Step 8** — Manual test suite (Task 4 checklist) — _requires browser testing by user_
+- [ ] **Step 9** — Fix any bugs found (Task 5) — _pending Step 8_
+- [x] **Step 10** — Bundle check — PASS (111kB gzip main bundle; PixiJS/ffmpeg/gif.js all separate)
+- [x] **Step 11** — Governance files (CHANGELOG.md, lessons.md, etc.)
+
+---
+
+### Acceptance Checks
+
+**Safe Limits**
+- [x] Grid size warnings appear at 8k (approaching), 10k (active), 40k (very large)
+- [x] Effects glow warning appears above 15px
+- [x] Effects blur warning appears above 8px
+- [x] Combined effects warning appears when both glow and blur active
+- [x] Animated export resolution warning appears above 3000px
+- [x] GIF duration warning appears above 10s
+
+**Preset Thumbnails**
+- [x] Thumbnail generates on save and displays in library card
+- [x] Placeholder shows when no thumbnail
+- [x] Old presets (no thumbnail field) display placeholder gracefully
+
+**Consistency**
+- [ ] Loading preset A → B → A: all controls correct each time — _manual test pending_
+- [ ] Loading a template resets viewport to fit-to-canvas — _manual test pending_
+- [ ] Animation continues correctly after template load — _manual test pending_
+
+**Bundle**
+- [x] PixiJS absent from main bundle
+- [x] ffmpeg.wasm absent from main bundle
+- [x] gif.js absent from main bundle
+- [x] Main bundle < 500kb gzipped (111kB)
+
+**Governance**
+- [x] CHANGELOG.md updated with v1.0 entry
+- [x] All phase markers in tasks/todo.md updated to complete
+- [x] tasks/lessons.md updated with Phase 18 lessons
+- [x] All .md files present and untouched (not moved, not deleted)
+
+---
+
+## Phase 19: Advanced Mark Geometry — PLAN
+
+### What this phase builds
+
+Expands the mark system from 5 types to 12, introduces the `MarkGeometry`
+interface as a richer replacement for `size: number`, adds a new `GeometrySlice`
+to the store, and updates all four renderers + both export pipelines to use
+the new signature. Mark types are organised into four named families in the UI.
+
+---
+
+### Infrastructure Assessment
+
+**No new npm dependencies needed.** All new mark types are pure canvas draws.
+
+---
+
+### Architectural Decisions
+
+**1. `MarkGeometry` is a fully-resolved per-call struct (zero lookups inside drawMark)**
+  All field-driven mapping (dashLengthMode, dashThicknessMode) is resolved by the
+  renderer *before* calling drawMark. drawMark receives only ready-to-draw numbers.
+
+**2. `base_scale` = resolved px from sizeMode/sizeConfig — same as old `size` parameter**
+  final_width  = geometry.width  * base_scale
+  final_height = geometry.height * base_scale
+  final_length = geometry.length * base_scale
+  `thickness` stays in px (not multiplied by base_scale) — same as old DashOptions.thickness.
+
+**3. `DashOptions` retained for `cap` only**
+  options.length and options.thickness are ignored; those live in geometry now.
+  The struct is kept to avoid renaming all call sites unnecessarily.
+
+**4. `_scratchGeom` module-level scratch per renderer (zero allocation per cell)**
+  Just like the current `_scratchDash` pattern.
+
+**5. `GeometrySlice` stores per-mark-type geometry defaults**
+  `geometryByType: Record<MarkType, MarkGeometryConfig>` — one config per type.
+  Switching mark type reads that type's config for the controls.
+  Config is serialised into presets and the share payload.
+
+**6. `MarkGeometryConfig` (store) vs `MarkGeometry` (render)**
+  Store holds the unresolved config values (no base_scale); renderer builds a
+  fully-resolved MarkGeometry per cell before calling drawMark.
+
+**7. Marks larger than one cell clip to canvas, not to cell**
+  long-dash, bar, tapered-bar can overflow. No canvas clipping applied.
+  Hit detection and animation delay still use only the base cell.
+
+**8. SVG exporter: no drawMark — separate switch statement updated**
+  SvgExporter.ts has its own shape->SVG element mapping. New mark types get
+  their SVG equivalents added there.
+
+**9. ReactExporter: local drawMark function — updated for new mark types**
+  ReactExporter.ts has a private local drawMark that does not use the core one.
+  Extended with new mark type cases (no signature change to that local fn).
+
+---
+
+### Mark Type Families
+
+  Point Marks:     dot | ellipse | pixel
+  Line Marks:      dash | long-dash | bar | tapered-bar
+  Polygon Marks:   triangle | diamond | hexagon
+  Composite Marks: corner-pair | cross
+
+---
+
+### MarkGeometry Interface (src/core/marks.ts)
+
+```ts
+export interface MarkGeometry {
+  base_scale:   number   // replaces old `size` param — resolved px from sizeMode/sizeConfig
+  width:        number   // width multiplier  (final_width  = width  * base_scale)
+  height:       number   // height multiplier (final_height = height * base_scale)
+  length:       number   // length multiplier (final_length = length * base_scale)
+  thickness:    number   // stroke width in px (not multiplied by base_scale)
+  aspect_ratio: number   // height/width for ellipse; 1.0 = circle
+  head_size:    number   // head thickness multiplier for tapered-bar (x base_scale)
+  tail_size:    number   // tail thickness multiplier for tapered-bar (x base_scale; 0 = point)
+}
+```
+
+---
+
+### MarkGeometryConfig (src/store/slices/geometry.ts)
+
+Mirrors MarkGeometry but without base_scale (that is runtime-resolved per cell).
+One config object per mark type, keyed by MarkType.
+
+Per-type defaults:
+
+| Type         | width | height | length | thickness | aspect_ratio | head_size | tail_size |
+|---|---|---|---|---|---|---|---|
+| dot          | 1.0   | 1.0    | 0.6    | 2         | 1.0          | 1.0       | 0.0       |
+| ellipse      | 1.0   | 0.6    | 0.6    | 2         | 0.6          | 1.0       | 0.0       |
+| pixel        | 1.0   | 1.0    | 0.6    | 2         | 1.0          | 1.0       | 0.0       |
+| dash         | 1.0   | 1.0    | 0.6    | 2         | 1.0          | 1.0       | 0.0       |
+| long-dash    | 1.0   | 1.0    | 1.5    | 2         | 1.0          | 1.0       | 0.0       |
+| bar          | 1.0   | 1.0    | 0.8    | 8         | 1.0          | 1.0       | 0.0       |
+| tapered-bar  | 1.0   | 1.0    | 0.8    | 8         | 1.0          | 1.0       | 0.2       |
+| triangle     | 1.0   | 1.0    | 0.6    | 2         | 1.0          | 1.0       | 0.0       |
+| diamond      | 1.0   | 1.0    | 0.6    | 2         | 1.0          | 1.0       | 0.0       |
+| hexagon      | 1.0   | 1.0    | 0.6    | 2         | 1.0          | 1.0       | 0.0       |
+| corner-pair  | 1.0   | 1.0    | 0.5    | 2         | 1.0          | 1.0       | 0.0       |
+| cross        | 1.0   | 1.0    | 0.8    | 2         | 1.0          | 1.0       | 0.0       |
+
+---
+
+### New drawMark Signature
+
+Old: drawMark(ctx, type, x, y, size: number, rotation, opacity, options: DashOptions, color)
+New: drawMark(ctx, type, x, y, geometry: MarkGeometry, rotation, opacity, options: DashOptions, color)
+
+`options` retains DashOptions type (only `cap` is used by drawMark going forward).
+
+---
+
+### New Mark Draw Implementations (in drawMark switch)
+
+ellipse:
+  rx = (geometry.width * geometry.base_scale) / 2
+  ry = (geometry.height * geometry.base_scale) / 2
+  ctx.ellipse(0, 0, rx, ry, 0, 0, TWO_PI)
+
+long-dash (same code path as dash, length multiplier can exceed 1.0):
+  len = geometry.length * geometry.base_scale
+  moveTo(-len/2, 0) lineTo(len/2, 0)
+
+bar (filled rect, no stroke):
+  w = geometry.length * geometry.base_scale
+  h = geometry.thickness
+  fillRect(-w/2, -h/2, w, h)
+
+tapered-bar (filled trapezoid):
+  len = geometry.length * geometry.base_scale
+  hw  = (geometry.head_size * geometry.base_scale) / 2   // half-width at head
+  tw  = (geometry.tail_size * geometry.base_scale) / 2   // half-width at tail
+  moveTo(-len/2, -hw) lineTo(len/2, -tw) lineTo(len/2, tw) lineTo(-len/2, hw) close fill
+
+hexagon (regular hexagon, pointy-top):
+  r = geometry.base_scale / 2
+  6 vertices at 60-degree intervals starting at angle 0
+
+corner-pair (two perpendicular lines meeting at (0,0)):
+  leg = geometry.length * geometry.base_scale
+  Line 1: (0, 0) to (leg, 0)
+  Line 2: (0, 0) to (0, -leg)
+  (visual corner orientation set by rotation)
+
+cross (two perpendicular lines, centred at origin):
+  arm = (geometry.length * geometry.base_scale) / 2
+  Line 1: (-arm, 0) to (arm, 0)
+  Line 2: (0, -arm) to (0, arm)
+  strokeWidth = geometry.thickness
+
+---
+
+### Backward Compatibility Guarantee
+
+  dot:   radius = base_scale / 2                     (same as old size / 2)
+  pixel: w = h = width * base_scale = 1.0 * size     (same as old size)
+  dash:  len = length * base_scale = 0.6 * size       (same as old size * options.length with length=0.6)
+
+Guaranteed by per-type defaults in the table above.
+
+---
+
+### Renderer Scratch Pattern
+
+Replace _scratchDash in each renderer with:
+  const _scratchGeom: MarkGeometry = {
+    base_scale: 1, width: 1, height: 1, length: 0.6,
+    thickness: 2, aspect_ratio: 1, head_size: 1, tail_size: 0,
+  };
+Fill before each drawMark call. Zero allocation per cell.
+
+---
+
+### Callsite Impact Map
+
+| File | Change |
+|---|---|
+| src/core/marks.ts | MarkType union, MarkGeometry interface, drawMark signature + new mark impls |
+| src/store/slices/geometry.ts | NEW: GeometrySlice, MarkGeometryConfig, defaults |
+| src/store/slices/marks.ts | Note DashOptions.length/thickness deprecated in comments |
+| src/store/index.ts | Wire geometry slice; update savePreset/loadPreset/loadTemplate |
+| src/core/share.ts | Add geometryByType to SharePayload |
+| src/renderers/standard/CanvasRenderer.ts | _scratchGeom, new renderStandard params, drawMark call |
+| src/renderers/performance/PixiRenderer.ts | markKey includes geometry, PixiFrameState, getTexture |
+| src/renderers/export/ExportRenderer.ts | geometry in ExportConfig, updated drawMark call |
+| src/renderers/export/AnimatedExportRenderer.ts | Updated drawMark call |
+| src/renderers/export/SvgExporter.ts | New mark types in SVG switch |
+| src/renderers/export/ReactExporter.ts | New mark types in local drawMark switch |
+| src/components/canvas/CanvasPanel.tsx | Read geometry from store, pass to renderStandard |
+| src/components/controls/MarksControls.tsx | Family selector, render GeometryControls |
+| src/components/controls/GeometryControls.tsx | NEW: per-family dimension controls |
+| src/core/marks.test.ts | NEW: unit tests for all mark types and geometry correctness |
+
+---
+
+### Steps
+
+- [ ] **Step 1** -- MarkType union + MarkGeometry interface + updated drawMark in src/core/marks.ts
+- [ ] **Step 2** -- Create src/store/slices/geometry.ts
+- [ ] **Step 3** -- Wire geometry into src/store/index.ts (savePreset, loadPreset, loadTemplate)
+- [ ] **Step 4** -- Add geometryByType to src/core/share.ts SharePayload
+- [ ] **Step 5** -- Update CanvasRenderer.ts (_scratchGeom, renderStandard params, drawMark call)
+- [ ] **Step 6** -- Update PixiRenderer.ts (markKey, PixiFrameState, getTexture)
+- [ ] **Step 7** -- Update ExportRenderer.ts + AnimatedExportRenderer.ts
+- [ ] **Step 8** -- Update SvgExporter.ts (new mark types to SVG primitives)
+- [ ] **Step 9** -- Update ReactExporter.ts (new mark types in local function)
+- [ ] **Step 10** -- Update CanvasPanel.tsx (read geometry from store, pass through)
+- [ ] **Step 11** -- Create src/components/controls/GeometryControls.tsx
+- [ ] **Step 12** -- Update MarksControls.tsx (family selector, integrate GeometryControls)
+- [ ] **Step 13** -- Write unit tests in src/core/marks.test.ts
+- [ ] **Step 14** -- tsc --noEmit -- zero errors
+- [ ] **Step 15** -- Manual test all mark types, backward compat, export
+
+---
+
+### Acceptance Checks
+
+- [ ] All existing mark types still render correctly (dot, pixel, dash, triangle, diamond)
+- [ ] ellipse renders with independent width x height; aspect_ratio control visible
+- [ ] long-dash extends beyond a single cell correctly
+- [ ] bar renders as a thick filled rectangle
+- [ ] tapered-bar narrows correctly from head to tail
+- [ ] corner-pair renders two lines meeting at a corner
+- [ ] cross renders two intersecting lines centred at origin
+- [ ] hexagon renders as regular 6-sided polygon
+- [ ] base_scale correctly scales width/height/length final dimensions
+- [ ] thickness remains in px (not scaled by base_scale)
+- [ ] Mark family selector shows Point / Line / Polygon / Composite
+- [ ] Geometry controls show/hide correctly per mark type
+- [ ] Switching mark type loads that type's stored geometry defaults
+- [ ] Geometry serialised correctly in presets (save/reload)
+- [ ] Geometry serialised correctly in share URL (encode/decode)
+- [ ] long-dash, bar, tapered-bar visually overflow cell boundary
+- [ ] Hit detection still uses base cell only
+- [ ] Export PNG: all new mark types render correctly
+- [ ] Export SVG: all new mark types have correct SVG primitives
+- [ ] Export animated MP4/WebM: new marks animate correctly
+- [ ] PixiJS texture cache invalidates when geometry changes
+- [ ] Unit tests all pass
+- [ ] tsc --noEmit passes clean
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 23: Cell Networking System
+
+### Context
+Phase 23 adds a cell networking system to GridMotion. Active cells can be connected with edges; connections are drawn as lines (or arrowed lines) between cell centers. This enables path systems, flow diagrams, and network visualisations as described in CONTEXT.md M9.
+
+When no connections exist, behaviour is identical to before — zero regression.
+
+---
+
+### Architecture Decisions
+
+**Connection storage — canonical edge strings:**
+Connections stored as `string[]` where each string is a canonical edge: smaller ID first, colon-separated (e.g. `'r0c0:r0c1'`). Each undirected edge stored once. JSON-serializable, compact, dedup-trivial.
+
+**Pre-built pair list for rAF — zero allocation:**
+`connectionPairsRef` in CanvasPanel holds `Array<[Cell, Cell]>` rebuilt (outside rAF) whenever `connections` changes via Zustand subscribe. rAF loop iterates the array — no find, no new allocations.
+
+**Connection style:**
+```ts
+interface ConnectionStyle {
+  color:     string;               // default '#ffffff'
+  opacity:   number;               // 0..1, default 0.3
+  thickness: number;               // px, default 1
+  lineStyle: 'solid' | 'dashed';  // default 'solid'
+  arrow:     boolean;              // arrowhead at destination, default false
+}
+```
+
+**Arrow mark — new MarkType:**
+`'arrow'` added to the line family in `marks.ts`. Rendered as a line + filled triangular arrowhead using `g.head_size`. Controlled by existing geometry system — no new geometry fields required.
+
+**Connect mode — pointer events in CanvasPanel:**
+- `connectMode: 'off' | 'connect' | 'disconnect'` in NetworkSlice
+- `pendingConnectCell: string | null` for rubber-band tracking
+- `'connect'`: first pointer-down on active cell sets pendingConnectCell; second on different active cell calls addConnection; ESC or same-cell click cancels
+- `'disconnect'`: pointer-down on active cell calls removeAllConnectionsForCell
+- Rubber-band dotted line drawn in rAF overlay pass when pendingConnectCell is set
+
+**Auto-connect:**
+`autoConnect(activeIds: string[])` store action. Parses `r${row}c${col}` IDs, checks horizontal/vertical adjacency, adds canonical edges for all adjacent active pairs.
+
+**Connection-aware mark rotation (optional toggle):**
+When `connectionAwareRotation: boolean` is enabled and a cell has exactly one connection, mark rotation is overridden to point toward the connected cell. Cells with 0 or 2+ connections use the global rotation setting.
+
+**Standard renderer — drawConnectionLines:**
+Pure function added to `CanvasRenderer.ts`, called before the marks loop inside the viewport transform (connections appear behind marks). No allocation per call.
+
+**Pixi renderer — PIXI.Graphics for connections:**
+`this.connectionGfx` (PIXI.Graphics) added to PixiRenderer. Created in `init()`, added to stage below sprites. On each `updateFrame`, clear then redraw all edges.
+
+**Export — connection lines in all export paths:**
+ExportConfig gains `connections?: string[]`, `connectionStyle?: ConnectionStyle`, `cellsById?: Record<string, Cell>`. All export renderers draw connection lines before marks.
+
+**SVG export:**
+Connection lines as `<line>` elements inside `<g id="connections">` before the marks group.
+
+**Preset round-trip:**
+`network?: { connections: string[]; style: ConnectionStyle }` optional in Preset. Missing = empty network (backward compat).
+
+**2 new templates:**
+1. **Grid Flow** (12x12, all active): dash mark, directional-right field, auto-connect all neighbors, arrow+solid connections, sweep motion
+2. **Node Network** (10x10, sparse active): dot mark, distance-euclidean field, radial connections, dashed connections, glow motion
+
+---
+
+### Files to Create (2)
+| File | Purpose |
+|---|---|
+| `src/store/slices/network.ts` | NetworkSlice: connections, style, connectMode, pendingCell, all actions |
+| `src/components/controls/NetworkControls.tsx` | UI: mode buttons, style controls, auto-connect, clear-all |
+
+### Files to Modify (12)
+| File | Change |
+|---|---|
+| `src/core/marks.ts` | Add `'arrow'` to MarkType union + MARK_FAMILIES line family + drawMark case |
+| `src/store/slices/geometry.ts` | Add `'arrow'` entry to geometryDefaults |
+| `src/store/index.ts` | Add NetworkSlice; update savePreset / loadPreset / loadTemplate |
+| `src/store/slices/preset.ts` | Add optional `network?` to Preset interface |
+| `src/store/slices/template.ts` | Add optional `network?` to Template interface; add 2 new templates |
+| `src/renderers/standard/CanvasRenderer.ts` | drawConnectionLines + connections/style params + call before mark loop |
+| `src/renderers/performance/PixiRenderer.ts` | connectionGfx field; PixiFrameState additions; draw in updateFrame; destroy in destroy() |
+| `src/renderers/export/ExportRenderer.ts` | connections, connectionStyle, cellsById in ExportConfig; draw before marks |
+| `src/renderers/export/SvgExporter.ts` | line elements for connections |
+| `src/renderers/export/AnimatedExportRenderer.ts` | draw connection lines each frame |
+| `src/components/canvas/CanvasPanel.tsx` | connectionPairsRef + subscribe rebuild; connect mode pointer logic; rubber-band overlay; wire new params |
+| `src/components/controls/ControlsPanel.tsx` | Add Network section between Frame & Lasso and Export |
+
+---
+
+### Steps
+
+- [ ] **Step 1** — `src/store/slices/network.ts`: ConnectionStyle, NetworkSlice, networkDefaults, canonicalEdge + parseId helpers, all actions
+- [ ] **Step 2** — `src/core/marks.ts`: add `'arrow'` to MarkType + MARK_FAMILIES['line'] + drawMark case (line + filled arrowhead)
+- [ ] **Step 3** — `src/store/slices/geometry.ts`: add `'arrow'` entry to geometryDefaults
+- [ ] **Step 4** — `src/store/index.ts`: integrate NetworkSlice; update savePreset / loadPreset / loadTemplate
+- [ ] **Step 5** — `src/store/slices/preset.ts`: add `network?` to Preset interface
+- [ ] **Step 6** — `src/store/slices/template.ts`: add `network?` field to Template; add "Grid Flow" and "Node Network" templates
+- [ ] **Step 7** — `src/renderers/standard/CanvasRenderer.ts`: drawConnectionLines pure function + params added to renderStandard + call before mark loop
+- [ ] **Step 8** — `src/renderers/performance/PixiRenderer.ts`: connectionGfx field created in init(); PixiFrameState additions; clear+draw in updateFrame; destroy in destroy()
+- [ ] **Step 9** — `src/renderers/export/ExportRenderer.ts`: ExportConfig additions + draw connection lines before marks
+- [ ] **Step 10** — `src/renderers/export/SvgExporter.ts`: line elements for connection edges
+- [ ] **Step 11** — `src/renderers/export/AnimatedExportRenderer.ts`: draw connection lines each frame
+- [ ] **Step 12** — `src/components/canvas/CanvasPanel.tsx`: connectionPairsRef + Zustand subscribe to rebuild; connect mode pointer handling; rubber-band line overlay; wire all new params to renderers
+- [ ] **Step 13** — `src/components/controls/NetworkControls.tsx`: Connect/Disconnect mode buttons; style controls (color, opacity, thickness, line style, arrow toggle); auto-connect button; clear-all button; connection count display; connection-aware rotation toggle
+- [ ] **Step 14** — `src/components/controls/ControlsPanel.tsx`: add Network section
+- [ ] **Step 15** — `npx tsc -p tsconfig.app.json --noEmit` — zero new errors
+- [ ] **Step 16** — `npx vitest run` — all tests pass
+
+---
+
+### Acceptance Checks
+
+- [ ] No connections -> rendering identical to Phase 22 (zero regression)
+- [ ] Add connection between two cells -> line appears between cell centers
+- [ ] Connection line respects style: color, opacity, thickness, solid/dashed
+- [ ] Arrow style: arrowhead rendered at destination end
+- [ ] Auto-connect: all adjacent horizontal/vertical active-cell pairs get connected
+- [ ] Connect mode: pending cell highlighted; rubber-band line tracks cursor; second click completes edge
+- [ ] Disconnect mode: click on cell removes all its connections
+- [ ] ESC in connect mode cancels pending connection
+- [ ] Arrow MarkType: renders as line + arrowhead, head_size controls arrowhead size
+- [ ] Connection-aware rotation: cells with single connection auto-orient mark toward neighbor
+- [ ] Connections drawn behind marks (marks overlay connections)
+- [ ] PixiJS renderer: connections visible when in performance mode
+- [ ] PNG export: connection lines present
+- [ ] SVG export: line elements in output for each connection
+- [ ] Animated export (MP4/WebM): connection lines stable across all frames
+- [ ] Preset save/load round-trips connections and style correctly
+- [ ] Old presets (no network field) load without error, default to empty network
+- [ ] "Grid Flow" template loads correctly
+- [ ] "Node Network" template loads correctly
+- [ ] Network Controls section visible in right panel
+- [ ] Connection count displayed in UI
+- [ ] tsc: zero new errors
+- [ ] vitest: all tests pass
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+
+---
+
+# Phase 24: Text Input
+
+## Overview
+
+Two independent text modes, coexisting with all existing systems:
+
+- **Text Mode A (Grid Mask)** -- rasterise text to an offscreen canvas, sample cell centres, activate matching cells as a grid mask. One-time operation. Result is just cells -- text loses its identity.
+- **Text Mode B (Canvas Overlay)** -- render text directly on the canvas after marks in the rAF loop. Stays as live text. Included in all exports.
+
+---
+
+## Architecture
+
+### src/core/text.ts -- pure rasterisation function
+
+Signature:
+  rasteriseText(text, font, weight, fontSize, gridCols, gridRows, cellSize, rowGap, colGap, alignment, fillMode): string[]
+
+Implementation:
+1. strideX = cellSize + colGap, strideY = cellSize + rowGap
+2. Offscreen canvas: width = cols*strideX - colGap, height = rows*strideY - rowGap
+3. ctx.font = weight + fontSize + font, textBaseline = middle
+4. Compute x based on alignment (0 | canvasW/2 | canvasW), draw at (x, canvasH/2)
+5. getImageData -- single read, no per-cell calls
+6. For each cell (row, col): sample alpha at centre pixel
+7. filled: alpha > 128 -> active
+8. outline: collect filled set, keep only cells with >= 1 unfilled 4-neighbour
+9. Return string[] of active CellIds
+
+Font loading caveat: caller must await document.fonts.load(...) for non-system fonts. rasteriseText is synchronous.
+
+---
+
+### src/store/slices/text.ts -- TextSlice
+
+Interfaces:
+  TextMaskConfig { text, font, weight, fontSize, alignment, fillMode }
+  TextOverlayConfig { content, font, weight, fontSize, color, opacity, alignment, positionX, positionY, visible }
+  TextSlice { textMode, maskConfig, overlayConfig, setTextMode, setMaskConfig, setOverlayConfig }
+
+Defaults:
+  textMode: mask
+  maskConfig: { text: empty, font: sans-serif, weight: 700, fontSize: 80, alignment: center, fillMode: filled }
+  overlayConfig: { content: empty, font: DM Mono, weight: 400, fontSize: 24, color: #ffffff, opacity: 0.6, alignment: left, positionX: 0.05, positionY: 0.92, visible: true }
+
+convertToGrid lives in store/index.ts (needs grid state + setActiveCells):
+  async action -- await document.fonts.load if non-system font, call rasteriseText, build activeCells record, call set({ activeCells })
+
+---
+
+### Overlay rendering positions
+
+All renderers use world-space coordinates:
+  tx = offsetX + positionX * gridW
+  ty = offsetY + positionY * gridH
+  fontSize = ov.fontSize (world px, scales with viewport zoom in live canvas)
+
+Export (ExportRenderer, AnimatedExportRenderer): reset ctx to identity before drawing text, multiply coords by fitScale*scale.
+
+SVG: output a text element with font-family, font-weight, font-size, fill, opacity.
+  alignment mapping: left->start, center->middle, right->end (text-anchor)
+  Use dominant-baseline=hanging.
+
+PixiJS: PIXI.Text at world coordinates (stage already has viewport transform); zIndex 1000; update style only when key (content+font+weight+size+color+opacity+alignment) changes.
+
+---
+
+### Text overlay drag (CanvasPanel.tsx)
+
+- overlayConfigRef: ref synced to store via subscribe
+- gridWRef / gridHRef: computed from rows/cols/cellSize/gaps, updated on grid change
+- Screen pos of overlay: screenX = sv.offsetX + (offsetX + positionX*gridW)*sv.scale
+- Hover: if cursor within 24px of screen pos AND textMode===overlay, cursor=grab
+- Drag: on pointerdown near text, set isDraggingOverlayRef=true, consume event
+- Move: positionX = clamp((worldX - offsetX) / gridW, 0, 1), call setOverlayConfig
+- Up: clear isDraggingOverlayRef
+
+---
+
+### Rasterisation preview (TextControls.tsx)
+
+Small canvas (ref previewRef) -- redraws on maskConfig change:
+1. Call rasteriseText with current settings (try/catch for unloaded fonts)
+2. Draw 4px cells on dark background, active cells filled white
+3. Font loading: call document.fonts.load(...) then trigger re-draw
+Preview does not modify store -- read-only
+
+---
+
+### Google Fonts
+
+index.html: load Inter (100,300,400,600,700,900), Space Grotesk (300,400,600,700), DM Mono (300,400) via Google Fonts link tag.
+Font options in selector: [sans-serif, serif, monospace, Inter, Space Grotesk, DM Mono]
+
+---
+
+### Built-in text templates
+
+Template 1 -- id: text-bold-m, name: Bold M, category: A
+  Grid 20x20, dot mark, radial-distance field, pulse animation
+  activateMask: none (user clicks Convert to Grid)
+  text.maskConfig: { text: M, font: Space Grotesk, weight: 900, fontSize: 160, alignment: center, fillMode: filled }
+
+Template 2 -- id: text-motif-overlay, name: Motif Overlay, category: A
+  Grid 30x30, dot mark, fixed size, pulse animation, black bg
+  activateMask: all
+  text.overlayConfig: { content: Motif, font: DM Mono, weight: 400, fontSize: 20, color: #ffffff, opacity: 0.6, alignment: left, positionX: 0.04, positionY: 0.9, visible: true }
+
+---
+
+## Files to Create (3)
+
+| File | Purpose |
+|------|---------|
+| src/core/text.ts | rasteriseText pure function |
+| src/store/slices/text.ts | TextMaskConfig + TextOverlayConfig + TextSlice |
+| src/components/controls/TextControls.tsx | Grid Mask + Canvas Overlay UI panels |
+
+## Files to Modify (11)
+
+| File | Change |
+|------|--------|
+| index.html | Google Fonts link (Inter, Space Grotesk, DM Mono) |
+| src/store/index.ts | Wire TextSlice; convertToGrid action; savePreset/loadPreset/loadTemplate |
+| src/store/slices/preset.ts | Add optional text? to Preset |
+| src/store/slices/template.ts | Add optional text? to Template; add 2 built-in text templates |
+| src/components/controls/ControlsPanel.tsx | Add Text section between Mask and Export |
+| src/components/canvas/CanvasPanel.tsx | overlayConfigRef; gridWRef/gridHRef; overlay render after blob; drag interaction |
+| src/renderers/export/ExportRenderer.ts | textOverlayConfig in ExportConfig; render after marks |
+| src/renderers/export/SvgExporter.ts | SVG text element |
+| src/renderers/export/AnimatedExportRenderer.ts | Overlay each frame |
+| src/components/export/ExportPanel.tsx | Pass textOverlayConfig to both cfg objects |
+| src/renderers/performance/PixiRenderer.ts | textOverlayConfig in PixiFrameState; PIXI.Text overlay |
+
+---
+
+## Step Checklist
+
+- [ ] Step 1 -- src/core/text.ts: rasteriseText (filled + outline, getImageData, alignment)
+- [ ] Step 2 -- src/store/slices/text.ts: TextMaskConfig + TextOverlayConfig + TextSlice + textDefaults
+- [ ] Step 3 -- src/store/index.ts: wire TextSlice; convertToGrid action; savePreset/loadPreset/loadTemplate text round-trip
+- [ ] Step 4 -- src/store/slices/preset.ts: add text? to Preset interface
+- [ ] Step 5 -- src/store/slices/template.ts: add text? to Template; add Bold M and Motif Overlay templates
+- [ ] Step 6 -- index.html: Google Fonts link
+- [ ] Step 7 -- src/components/controls/TextControls.tsx: mode tabs; Grid Mask controls (text, font, weight, size, fill mode, alignment, preview canvas, Convert button); Canvas Overlay controls (text, font, weight, size, color, opacity, alignment, position X/Y, visible)
+- [ ] Step 8 -- src/components/controls/ControlsPanel.tsx: import TextControls; add Text section
+- [ ] Step 9 -- src/components/canvas/CanvasPanel.tsx: overlayConfigRef; gridWRef/gridHRef; render overlay after blob; drag interaction in pointer handlers
+- [ ] Step 10 -- src/renderers/export/ExportRenderer.ts: textOverlayConfig in ExportConfig; render text after marks
+- [ ] Step 11 -- src/renderers/export/SvgExporter.ts: SVG text element with correct attributes
+- [ ] Step 12 -- src/renderers/export/AnimatedExportRenderer.ts: text overlay each frame
+- [ ] Step 13 -- src/components/export/ExportPanel.tsx: pass textOverlayConfig in both cfg objects
+- [ ] Step 14 -- src/renderers/performance/PixiRenderer.ts: textOverlayConfig in PixiFrameState; PIXI.Text overlay; destroy cleanup
+- [ ] Step 15 -- npx tsc -p tsconfig.app.json --noEmit + npx vitest run
+
+---
+
+## Acceptance Checks
+
+Text Mode A (Grid Mask)
+- [ ] Text input converts to active cells correctly
+- [ ] Font family change produces visibly different cell patterns
+- [ ] Font weight 900 fills more cells than weight 100
+- [ ] Font size slider changes how many cells are activated
+- [ ] Filled mode activates interior cells
+- [ ] Outline mode activates only edge cells
+- [ ] Alignment affects horizontal position of activated cells
+- [ ] Rasterisation preview updates in real time
+- [ ] Convert to Grid replaces current mask correctly
+- [ ] Converted cells can be further edited with selection tools
+
+Text Mode B (Canvas Overlay)
+- [ ] Text renders on canvas after marks
+- [ ] Font, weight, size, color, opacity all work correctly
+- [ ] Text can be repositioned by dragging
+- [ ] Position X/Y inputs work correctly
+- [ ] Visible toggle shows/hides overlay
+- [ ] Text overlay included in PNG export
+- [ ] Text overlay included as SVG text element in SVG export
+- [ ] Text overlay included in MP4/GIF animated export
+
+Store and Presets
+- [ ] Mode A settings serialise and restore in presets
+- [ ] Mode B overlay serialises and restores in presets
+- [ ] Bold M template loads with text settings pre-filled
+- [ ] Motif Overlay template loads with overlay visible on canvas
+- [ ] Old presets (no text field) load without error
+
+General
+- [ ] tsc --noEmit passes clean (no new errors in modified files)
+- [ ] All 99 vitest tests pass
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+# Phase 25: Grid Size Expansion and Performance
+
+## Pre-Implementation Analysis
+
+### What is already correct (no changes needed)
+
+- **`getCellAt`** — O(1) via `Math.floor((px - offsetX) / strideX)`. No spatial grid needed.
+- **`getCellsInRect`** — O(result_size) via row/col range scan. Already a spatial range query.
+- **`computeLassoSelection`** — Has bounding-box pre-filter; only runs ray-cast on cells in bbox.
+- **rAF state snapshot** — `useStore.getState()` called once at top of rAF loop.
+- **Flow noise caching** — `computeField` is called only on field config change (subscribeWithSelector), not per frame.
+- **Typed array pre-allocation** — `fieldValuesRef`, `delayValuesRef`, `noiseValuesRef` are Float32Array, allocated outside rAF.
+- **PixiJS sprite loops** — Already indexed for loops in `updateFrame`.
+
+### Issues that must be fixed
+
+1. **Grid cap = 200**: `GridControls.tsx` clamps rows/cols to 200. Input `max` also 200. Must raise to 500.
+2. **Warning thresholds**: VERY_LARGE = 40k (200×200). Must add 250×250 and 400×400 thresholds.
+3. **`for (const group of mergeGroupsRef.current)`** in `CanvasPanel.tsx` rAF — `for...of` creates an iterator object. Violates "no allocation in rAF" rule. Fix to indexed for loop.
+4. **No viewport culling in `renderStandard`** — iterates all 250k cells even if 95% are off-screen when zoomed in. This is the single biggest perf win.
+5. **PixiJS: no dirty tracking** — When animation is paused, `updateFrame` still updates all N sprites every frame. With dirty tracking, paused static views cost near zero.
+6. **PixiJS: `PIXI.Container` for sprites** — Should use `PIXI.ParticleContainer` for GPU-batched mark rendering.
+7. **No field computation timing** — Need to time `computeField` and warn in UI if > 16ms.
+8. **No performance debug overlay** — Spec requires Shift+P overlay showing FPS, cell count, renderer, field time, visible cells, groups.
+9. **Merge group rendering**: no viewport cull, no max-group cap.
+
+---
+
+## Implementation Steps
+
+### Step 1 — Grid cap and warning thresholds  [`src/components/controls/GridControls.tsx`]
+- Change `handleRows`/`handleCols` clamp from `Math.min(200, ...)` to `Math.min(500, ...)`
+- Change `max={200}` attrs on both inputs to `max={500}`
+- Replace `VERY_LARGE = 40_000` with three named thresholds:
+  - `WARN_PERF = 10_000` (existing threshold — "Performance renderer active")
+  - `WARN_VERY_LARGE = 62_500` (250×250) — "Very large grid — Performance renderer required"
+  - `WARN_EXTREME = 160_000` (400×400) — "Extremely large grid — export may be slow"
+- Update the warning message JSX to use the new 4-tier system (approaching → perf → very large → extreme)
+
+### Step 2 — rAF `for...of` fix  [`src/components/canvas/CanvasPanel.tsx`]
+- Replace `for (const group of mergeGroupsRef.current)` with indexed for loop:
+  ```ts
+  for (let gi = 0; gi < mergeGroupsRef.current.length; gi++) {
+    const group = mergeGroupsRef.current[gi]!;
+    ...
+  }
+  ```
+- Audit full rAF loop for any other `for...of` — fix any found.
+
+### Step 3 — Viewport culling in standard renderer  [`src/renderers/standard/CanvasRenderer.ts`, `src/components/canvas/CanvasPanel.tsx`]
+
+**CanvasRenderer.ts changes:**
+- Add optional param `cullBounds?: { minRow: number; maxRow: number; minCol: number; maxCol: number }` to `renderStandard` (after existing params)
+- When `cullBounds` is provided, replace the flat `for (let i = 0; i < cells.length; i++)` loop with nested row/col range loop:
+  ```ts
+  const rStart = cullBounds?.minRow ?? 0;
+  const rEnd   = cullBounds?.maxRow ?? rows - 1;
+  const cStart = cullBounds?.minCol ?? 0;
+  const cEnd   = cullBounds?.maxCol ?? cols - 1;
+  for (let r = rStart; r <= rEnd; r++) {
+    for (let c = cStart; c <= cEnd; c++) {
+      const i = r * cols + c;
+      const cell = cells[i];
+      ...
+    }
+  }
+  ```
+- Add `rows: number` and `cols: number` to `renderStandard` parameters (needed for the nested loop to compute `i = r * cols + c`)
+
+**CanvasPanel.tsx changes:**
+- Before calling `renderStandard`, compute cull bounds from viewport:
+  ```ts
+  const strideX = cellSize + colGap;
+  const strideY = cellSize + rowGap;
+  const vpMinX = (-sv.offsetX) / sv.scale;
+  const vpMaxX = (canvas.width - sv.offsetX) / sv.scale;
+  const vpMinY = (-sv.offsetY) / sv.scale;
+  const vpMaxY = (canvas.height - sv.offsetY) / sv.scale;
+  const cullBounds = {
+    minRow: Math.max(0, Math.floor((vpMinY - offsetYRef.current) / strideY)),
+    maxRow: Math.min(rows - 1, Math.ceil((vpMaxY - offsetYRef.current) / strideY)),
+    minCol: Math.max(0, Math.floor((vpMinX - offsetXRef.current) / strideX)),
+    maxCol: Math.min(cols - 1, Math.ceil((vpMaxX - offsetXRef.current) / strideX)),
+  };
+  ```
+- Pass `cullBounds`, `rows`, `cols` to `renderStandard`
+
+**Caveat**: Connection lines (`drawConnectionLines`) are still drawn for all pairs. Add a viewport check there too: skip pairs where both endpoints are off-screen.
+
+### Step 4 — Field computation timing  [`src/components/canvas/CanvasPanel.tsx`]
+- Add `fieldComputeTimeRef = useRef(0)` — stores last computeField duration in ms
+- Wrap `computeField` call with `performance.now()`:
+  ```ts
+  const t0 = performance.now();
+  fieldValuesRef.current = computeField(...);
+  fieldComputeTimeRef.current = performance.now() - t0;
+  ```
+- Add a small warning to GridControls: subscribe to field config changes and check time. OR expose `fieldComputeTimeRef` via a React state that's only updated when time > 16ms (to avoid re-rendering every field recompute).
+- Simplest approach: add `fieldComputeMs` to a small `perfStats` ref in CanvasPanel; include it in the perf overlay (Step 8). For the GridControls warning, use a separate Zustand flag `fieldComputeSlow: boolean` set via `setFieldComputeSlow` — toggled from CanvasPanel after recompute. Update GridControls to show warning if `fieldComputeSlow`.
+
+### Step 5 — Merge group viewport cull + 50-group cap  [`src/components/canvas/CanvasPanel.tsx`]
+- In the merge rendering block (after renderStandard), before the group loop:
+  - Cap at max 50 groups: `const groupsToDraw = mergeGroupsRef.current.slice(0, 50)`
+  - For each group, compute a bounding box from group cell positions
+  - Skip the group if its bbox does not intersect the viewport screen rect
+  - Use the cull rect already computed in Step 3
+
+### Step 6 — PixiJS: skip update when paused and static  [`src/renderers/performance/PixiRenderer.ts`]
+- Add `private lastStateKey = ''` — hash of fields that would change sprite visuals
+- Add `private wasPlaying = false`
+- At start of `updateFrame`: build a state key from `(isPlaying, elapsed rounded to frame, activeCells change count, fieldValues checksum)`
+- If not playing and stateKey === lastStateKey: call `this.app.renderer.render(this.app.stage)` and return early (skip all sprite updates)
+- Use a simple `Uint32Array` to store a "generation counter" for activeCells — increment on every toggleCell from store rather than hashing the whole Record
+
+Actually simpler: track `lastElapsed` and `lastActiveVersion`. If `!state.isPlaying && state.activeCells === lastActiveCells && lastElapsed === elapsed`: early return. Since `activeCells` is the same object reference when unchanged in Zustand (Zustand replaces on every set), pass `activeVersion: number` (an integer incremented by the store every time activeCells changes) alongside the frame state.
+
+Better yet: add `activeVersion: number` to `PixiFrameState` — incremented in Zustand store whenever activeCells mutates. Then in `updateFrame`: if `!isPlaying && activeVersion === lastActiveVersion && fieldValuesVersion === lastFieldVersion`: early return.
+
+Add `activeCellsVersion: number` and `fieldValuesVersion: number` counters to the Zustand grid and field slices.
+
+### Step 7 — PixiJS: ParticleContainer for marks  [`src/renderers/performance/PixiRenderer.ts`]
+- Add `private particleContainer: any = null` alongside existing sprite pool
+- In `init()`: create `this.particleContainer = new this.PIXI.ParticleContainer(300000, { uvs: true, tint: true, alpha: true, rotation: true, scale: true })` and add to stage
+- In `ensureSprites()`: create sprites as `new this.PIXI.Sprite(texture)` and add to `particleContainer` instead of `app.stage`
+- connectionGfx and blobSprite remain on `app.stage` (they can't go in ParticleContainer)
+- Adjust `app.stage.sortableChildren` if needed for z-ordering
+- Keep zIndex on blobSprite to ensure it renders above ParticleContainer
+
+**Note**: PixiJS v8 ParticleContainer requires all sprites to use the same base texture. Since we use one texture (or rebuild on mark type change), this should work fine.
+
+### Step 8 — Performance debug overlay  [`src/components/canvas/CanvasPanel.tsx`]
+- Add `showPerfOverlay` React state (default false)
+- Add keyboard listener: `Shift+P` toggles it
+- Add `perfStatsRef = useRef({ fps: 0, frameCount: 0, lastFpsTime: 0, visibleCells: 0, fieldComputeMs: 0 })`
+- Update FPS counter inside rAF: count frames, compute fps every second
+- Update `visibleCells` from `(maxRow - minRow + 1) * (maxCol - minCol + 1)` after cull bounds computed
+- Render overlay div (absolute positioned, top-left of canvas, pointer-events: none):
+  ```
+  FPS: 60
+  Cells: 250,000
+  Renderer: Performance (PixiJS)
+  Field time: 12ms
+  Visible: 15,000
+  Groups: 3
+  ```
+- Never visible in production exports (overlay is a DOM element, not drawn on canvas)
+
+### Step 9 — Governance updates  (at end)
+- CHANGELOG.md: add Phase 25 entry
+- ARCHITECTURE.md: update grid size cap, PERFORMANCE_THRESHOLD section, viewport culling note
+
+---
+
+## Files Changed
+
+| File | Change |
+|------|--------|
+| `src/components/controls/GridControls.tsx` | Steps 1, 4 (slow field warning) |
+| `src/components/canvas/CanvasPanel.tsx` | Steps 2, 3, 4, 5, 8 |
+| `src/renderers/standard/CanvasRenderer.ts` | Step 3 (viewport culling) |
+| `src/renderers/performance/PixiRenderer.ts` | Steps 6, 7 |
+| `src/store/slices/grid.ts` | Step 6 (activeCellsVersion counter) |
+| `src/store/slices/field.ts` | Step 6 (fieldValuesVersion counter) |
+| `src/store/index.ts` | Step 6 (version increment in setActive/toggleCell/etc) |
+| `CHANGELOG.md` | Step 9 |
+| `ARCHITECTURE.md` | Step 9 |
+
+---
+
+## Acceptance Checks
+
+Grid Size
+- [ ] Rows/cols input accepts values up to 500
+- [ ] 500×500 grid generates without crash
+- [ ] Warning shown at 250×250 — "Performance renderer required"
+- [ ] Hard warning shown at 400×400 — "Extremely large grid — export may be slow"
+
+rAF Loop
+- [ ] No `for...of` inside rAF loop — verified by code review
+- [ ] No object allocation inside rAF loop per cell
+- [ ] State snapshot taken before loop, not inside
+
+Hit Detection and Selection
+- [ ] Click-to-toggle correct at 500×500 in < 16ms (already O(1) — verify works)
+- [ ] Drag selection correct at 500×500 without freeze (already O(result) — verify works)
+- [ ] Lasso selection correct at 500×500 in < 16ms (bbox pre-filter already in — verify works)
+- [ ] All interactions work correctly through zoom and pan
+
+Field Computation
+- [ ] computeField at 500×500 completes in < 100ms
+- [ ] Flow noise cached correctly — only recomputes when config changes
+- [ ] Field computation slow warning visible in GridControls when > 16ms
+
+Performance Renderer (PixiJS)
+- [ ] ParticleContainer used for mark sprites
+- [ ] Static paused view skips sprite update loop (dirty tracking)
+- [ ] 500×500 dot marks pulse animation: 30fps minimum
+
+Viewport Culling
+- [ ] Only visible cells drawn in standard renderer
+- [ ] Culling correct through zoom and pan
+- [ ] Significant FPS improvement when zoomed in on large grid
+
+Merge Rendering
+- [ ] Max 50 merge groups rendered per frame
+- [ ] Off-screen groups skipped correctly
+- [ ] for...of removed from merge group loop
+
+Performance Debug Overlay
+- [ ] Shift+P toggles performance overlay
+- [ ] FPS, cell count, renderer, field time, visible cells, groups all shown
+- [ ] Overlay not visible in exports
+
+Exports
+- [ ] PNG 500×500 grid at 1× completes without crash
+- [ ] PNG 200×200 at 4× completes without crash
+- [ ] Animated MP4 200×200 at 1500px completes
+
+Governance
+- [ ] CHANGELOG.md updated
+- [ ] ARCHITECTURE.md updated
+- [ ] tsc -p tsconfig.app.json --noEmit: no new errors in changed files
+- [ ] All 99 vitest tests pass
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+# Phase 26: Noise System Expansion (Grain, Wave, Turbulence)
+
+## Pre-Implementation Analysis
+
+### Current state
+
+- `flow-noise` is one of 10 `FieldType` values in `src/core/field.ts`
+- `FlowNoiseConfig` has: `scale`, `octaves`, `persistence`, `lacunarity`, `seed`
+- `flowNoiseConfig` lives in `FieldSlice` and is serialised in presets as `Preset.field.flowNoise`
+- `FieldControls.tsx` shows Flow params in a conditional block beneath the Noise group
+- The field subscribe key in `CanvasPanel.tsx` includes each flow config field individually
+- `computeField` dispatches on `fieldType` via a switch — clean extension point
+
+### Architecture decisions
+
+**Approach**: Add 3 new `FieldType` values (`'grain-noise'`, `'wave-noise'`, `'turbulence-noise'`) following the existing pattern. Keep `flowNoiseConfig` entirely untouched for backward compat.
+
+**Unified NoiseConfig**: Instead of 3 separate config objects, one `NoiseConfig` interface holds all params for the 3 new modes. Unused fields for a given mode are ignored. Single `setNoiseConfig(patch)` action. This is simpler than 3 separate slice fields and setters.
+
+**`strength` (shared)**: Blends computed noise toward flat 0.5:
+```ts
+out[i] = 0.5 + (out[i] - 0.5) * strength; // keeps output in [0,1] when strength ≤ 1
+```
+
+**Grain with `spread`**: Block-based clustering — map each cell to a grid block of size `Math.round(spread * maxBlockSize)`, assign per-block deterministic random. Blend between per-cell and per-block value by `spread`. Deterministic hash: `fxhash(seed ^ (row * 73856093 ^ col * 19349663))`.
+
+**Grain with `density`**: Power curve on the raw output: `out[i] = Math.pow(raw, exponent)` where `exponent = density < 0.5 ? 1 / Math.max(0.05, density * 2) : (1 - density) * 2`. This darkens at low density, brightens at high.
+
+**Wave**: `dot = nx * cos(angle) + ny * sin(angle)`. Value = `(sin(dot * freq * TWO_PI + phase * TWO_PI) + 1) / 2`. The shared `scale` (0..1) modulates `freq`: `effectiveFreq = frequency * (0.2 + scale * 0.8)`. No normalise needed — sine already produces 0..1.
+
+**Turbulence**: Build on `createNoise2D(seededRandom(seed))` (same as flow). With swirl, warp sample coordinates before octave loop. Cap `complexity` at `min(complexity, 4)` when `n > 10_000`. Apply `strength` after octave sum.
+
+**`fieldComputeSlow: boolean` in FieldSlice**: Set by `CanvasPanel.recomputeField()` when timing > 50ms. `FieldControls` reads it and shows a small amber warning. Already have `fieldComputeMsRef` from Phase 25.
+
+**Preset / template serialisation**: `FieldConfig` gets `noiseConfig?: NoiseConfig`. `savePreset` appends `noiseConfig: s.noiseConfig`. `loadPreset`/`loadTemplate` restore with fallback to `NOISE_DEFAULTS`.
+
+**No changes needed to**: CanvasRenderer, PixiRenderer, ExportRenderer, marks.ts, motion.ts. The noise output feeds into the existing `fieldValuesRef` float array — all downstream systems consume it identically.
+
+---
+
+## Implementation Steps
+
+### Step 1 — `src/core/field.ts` — new interfaces + compute functions
+
+Add to `FieldType`:
+```ts
+| 'grain-noise'
+| 'wave-noise'
+| 'turbulence-noise'
+```
+
+Add `NoiseConfig` interface:
+```ts
+export interface NoiseConfig {
+  strength: number;   // 0..1 — amplitude of variation
+  scale: number;      // 0..1 — spatial zoom (meaning varies per mode)
+  seed: number;       // 0..99 — deterministic seed (grain + turbulence)
+  // Grain
+  density: number;    // 0..1 — distribution bias (0=dark/sparse, 1=bright/dense)
+  spread: number;     // 0..1 — spatial clustering size
+  // Wave
+  frequency: number;  // 1..20 — cycle count across grid
+  direction: number;  // 0..180° — wave propagation angle
+  phase: number;      // 0..1 — pattern offset
+  // Turbulence
+  intensity: number;  // 0..1 — distortion strength
+  complexity: number; // 1..6 — octave count (capped at 4 when n > 10k)
+  swirl: number;      // 0..1 — rotational warp
+}
+```
+
+Add `noiseConfig?: NoiseConfig` to `FieldConfig`.
+
+Add private helper `fxhash(n: number): number` — deterministic 32-bit hash used for grain.
+
+Add `computeGrain`, `computeWave`, `computeTurbulence` as private helpers inside `field.ts`.
+
+Add 3 new cases to the `computeField` switch:
+- `case 'grain-noise'`: call `computeGrain(out, cells, cfg.noiseConfig ?? NOISE_DEFAULTS)`
+- `case 'wave-noise'`: call `computeWave(out, cells, cfg.noiseConfig ?? NOISE_DEFAULTS)`
+- `case 'turbulence-noise'`: call `computeTurbulence(out, cells, cfg.noiseConfig ?? NOISE_DEFAULTS, n)`
+
+Export `NoiseConfig` and add `export const NOISE_DEFAULTS: NoiseConfig`.
+
+**Grain implementation detail:**
+```ts
+function computeGrain(out, cells, cfg) {
+  const { strength, scale, seed, density, spread } = cfg;
+  const n = cells.length;
+  const maxBlock = Math.max(1, Math.round(scale * 20 + 1));
+  for (let i = 0; i < n; i++) {
+    const cell = cells[i];
+    // Per-cell raw value
+    const cellHash = fxhash(seed * 1000 + cell.row * 73856093 ^ cell.col * 19349663);
+    const rawCell = (cellHash >>> 0) / 0x100000000;
+    // Per-block value (for spread clustering)
+    const bRow = Math.floor(cell.row / maxBlock);
+    const bCol = Math.floor(cell.col / maxBlock);
+    const blockHash = fxhash(seed * 999 + bRow * 73856093 ^ bCol * 19349663);
+    const rawBlock = (blockHash >>> 0) / 0x100000000;
+    // Blend by spread
+    const raw = rawCell * (1 - spread) + rawBlock * spread;
+    // Apply density (power curve)
+    const exp = density < 0.5
+      ? 1 / Math.max(0.05, density * 2)
+      : Math.max(0.05, (1 - density) * 2);
+    const shaped = Math.pow(Math.max(0, Math.min(1, raw)), exp);
+    // Apply strength
+    out[i] = 0.5 + (shaped - 0.5) * strength;
+  }
+}
+```
+
+**Wave implementation detail:**
+```ts
+function computeWave(out, cells, cfg) {
+  const { strength, scale, frequency, direction, phase } = cfg;
+  const angle = direction * Math.PI / 180;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  const effectiveFreq = frequency * (0.2 + scale * 0.8);
+  for (let i = 0; i < n; i++) {
+    const dot = cells[i].nx * cosA + cells[i].ny * sinA;
+    const raw = (Math.sin(dot * effectiveFreq * TWO_PI + phase * TWO_PI) + 1) * 0.5;
+    out[i] = 0.5 + (raw - 0.5) * strength;
+  }
+  // No normalise — sine output is already bounded
+}
+```
+
+**Turbulence implementation detail:**
+```ts
+function computeTurbulence(out, cells, cfg, n) {
+  const { strength, scale, seed, intensity, complexity, swirl } = cfg;
+  const cappedComplexity = n > 10_000 ? Math.min(complexity, 4) : complexity;
+  const noise2D = createNoise2D(seededRandom(seed));
+  const baseScale = 1 + scale * 4;
+  for (let i = 0; i < n; i++) {
+    let nx = cells[i].nx;
+    let ny = cells[i].ny;
+    // Swirl: warp coords by base noise
+    if (swirl > 0) {
+      const warpAngle = swirl * noise2D(nx * baseScale, ny * baseScale) * TWO_PI * intensity;
+      const cosW = Math.cos(warpAngle);
+      const sinW = Math.sin(warpAngle);
+      const wx = nx * cosW - ny * sinW;
+      const wy = nx * sinW + ny * cosW;
+      nx = wx; ny = wy;
+    }
+    // Octave sum
+    let value = 0; let amp = 1; let freq = baseScale; let ampMax = 0;
+    for (let oct = 0; oct < cappedComplexity; oct++) {
+      value  += Math.abs(noise2D(nx * freq, ny * freq)) * amp;
+      ampMax += amp;
+      amp    *= 0.5;
+      freq   *= 2.0;
+    }
+    const raw = ampMax > 0 ? value / ampMax : 0.5;
+    out[i] = 0.5 + (raw - 0.5) * strength;
+  }
+  normalise(out, n);
+}
+```
+
+### Step 2 — `src/store/slices/field.ts` — new config + slice field
+
+- Import `NoiseConfig` from `'../../core/field'`
+- Export `NOISE_DEFAULTS: NoiseConfig`
+- Add `noiseConfig: NoiseConfig` to `FieldSlice`
+- Add `fieldComputeSlow: boolean` to `FieldSlice`
+- Add `setNoiseConfig: (patch: Partial<NoiseConfig>) => void`
+- Add `setFieldComputeSlow: (slow: boolean) => void`
+- Add to `fieldDefaults`: `noiseConfig: { ...NOISE_DEFAULTS }`, `fieldComputeSlow: false`
+
+### Step 3 — `src/store/index.ts` — wire actions + preset serialisation
+
+- Import `NoiseConfig`, `NOISE_DEFAULTS` from field slice
+- Wire `setNoiseConfig` and `setFieldComputeSlow` actions
+- Extend field subscribe key in CanvasPanel... wait, subscribe is in CanvasPanel, not index.ts
+- Extend `savePreset` field block: add `noiseConfig: s.noiseConfig`
+- Extend `loadPreset`: add `noiseConfig: preset.field.noiseConfig ?? { ...NOISE_DEFAULTS }`
+- Extend `loadTemplate`: add `noiseConfig: t.field?.noiseConfig ?? { ...NOISE_DEFAULTS }`
+- Extend `computeField` call in `recomputeField` to pass `noiseConfig`: update the `FieldConfig` built in `recomputeField()` to include `noiseConfig: s.noiseConfig`
+
+### Step 4 — `src/components/canvas/CanvasPanel.tsx` — subscribe key + slow warning
+
+- In `recomputeField()`: after timing, call `useStore.getState().setFieldComputeSlow(fieldComputeMsRef.current > 50)`
+- In field subscribe key: add `JSON.stringify(state.noiseConfig)` to the key string (simpler than listing 9 new fields individually)
+
+### Step 5 — `src/components/controls/FieldControls.tsx` — expand Noise section
+
+- Add `'grain-noise'`, `'wave-noise'`, `'turbulence-noise'` to `FIELD_GROUPS.Noise` alongside `'flow-noise'`
+- Add `noiseConfig`, `setNoiseConfig`, `fieldComputeSlow` selectors
+- Rename existing `isFlowNoise` flag; add `isGrainNoise`, `isWaveNoise`, `isTurbulence` flags
+- Add conditional param sections:
+  - Grain: Strength, Scale, Density, Spread, Seed
+  - Wave: Strength, Scale, Frequency (1..20), Direction (0°..180°), Phase (0..1)
+  - Turbulence: Strength, Scale, Intensity, Complexity (1..6), Swirl, Seed
+- Show amber warning text if `fieldComputeSlow`
+- Keep existing flow params block unchanged
+
+### Step 6 — `src/store/slices/preset.ts` — add `noiseConfig` to Preset.field
+
+Preset.field is typed as `FieldConfig`. Since I'm adding `noiseConfig?` to `FieldConfig`, the type update is automatic. No change to `preset.ts` needed unless I need to add `noiseConfig` explicitly to `Preset.field` separate from `FieldConfig`.
+
+Actually checking: `Preset.field: FieldConfig` — so adding `noiseConfig?` to `FieldConfig` automatically makes it part of the preset type. ✓
+
+### Step 7 — `src/store/slices/template.ts` — 3 new templates
+
+**Grain texture template** (`grain-texture`):
+- 40×40 grid, all cells active, dot mark
+- `fieldType: 'grain-noise'`, `noiseConfig: { ..., density: 0.5, spread: 0.3, strength: 0.85 }`
+- `sizeMode: 'field'` — field-mapped size creates halftone density variation
+- No animation
+
+**Wave stripes template** (`wave-stripes`):
+- 30×30 grid, all cells active, dash mark
+- `fieldType: 'wave-noise'`, `noiseConfig: { ..., frequency: 6, direction: 45, strength: 0.9 }`
+- `animationType: 'sweep'`
+
+**Turbulence flow template** (`turbulence-flow`):
+- 40×40 grid, all cells active, dash mark
+- `fieldType: 'turbulence-noise'`, `noiseConfig: { ..., complexity: 3, swirl: 0.4, strength: 0.9 }`
+- `animationType: 'wave'`
+
+### Step 8 — `src/core/field.test.ts` — extend tests
+
+Add tests for:
+- `computeField` with `'grain-noise'` produces values in [0,1]
+- Grain is deterministic: same config, same output
+- `computeField` with `'wave-noise'` produces correct stripe count
+- `computeField` with `'turbulence-noise'` produces values in [0,1]
+- `strength=0` produces flat 0.5 for all modes
+- `strength=1` produces full range for all modes
+
+### Step 9 — tsc + vitest + governance
+
+---
+
+## Files Changed
+
+| File | Change |
+|------|--------|
+| `src/core/field.ts` | New FieldTypes, NoiseConfig, NOISE_DEFAULTS, 3 compute helpers, 3 switch cases |
+| `src/store/slices/field.ts` | NoiseConfig import, noiseConfig + fieldComputeSlow in slice |
+| `src/store/index.ts` | Wire setNoiseConfig/setFieldComputeSlow, extend savePreset/loadPreset/loadTemplate |
+| `src/components/canvas/CanvasPanel.tsx` | Extend subscribe key, call setFieldComputeSlow after timing |
+| `src/components/controls/FieldControls.tsx` | Expand Noise group to 4 modes + per-mode param blocks |
+| `src/store/slices/template.ts` | 3 new noise templates |
+| `src/core/field.test.ts` | New tests for 3 noise modes |
+
+---
+
+## Acceptance Checks
+
+Grain
+- [ ] Grain produces visually scattered, non-directional variation
+- [ ] Same config always produces same pattern (deterministic)
+- [ ] Scale control changes grain clustering correctly
+- [ ] Density control shifts distribution from sparse to dense
+- [ ] Spread control changes block clustering correctly
+
+Wave
+- [ ] Wave produces clear stripe/band pattern across grid
+- [ ] Frequency control changes number of bands correctly
+- [ ] Direction control rotates the wave pattern correctly
+- [ ] Phase control shifts the pattern without changing shape
+- [ ] Wave looks visually distinct from all other noise modes
+
+Turbulence
+- [ ] Turbulence produces swirling chaotic pattern
+- [ ] Complexity control adds visible layers of detail
+- [ ] Swirl control adds visible rotational distortion
+- [ ] Intensity control scales the distortion strength
+- [ ] Turbulence looks visually distinct from Flow
+
+Integration
+- [ ] All noise modes work with field-mapped size
+- [ ] All noise modes work with rotation mapping
+- [ ] All noise modes work with animation delay propagation
+- [ ] Invert, Clamp, Quantize modifiers work on all noise modes
+- [ ] Noise config serialises and restores in presets
+
+Performance
+- [ ] Grain computation deterministic — same output on every render
+- [ ] Turbulence complexity capped at 4 for grids > 10k cells
+- [ ] No noise computation inside rAF loop
+- [ ] Amber warning shown in FieldControls if computation > 50ms
+
+Presets/Templates
+- [ ] Grain texture template produces halftone-like output
+- [ ] Wave stripes template produces clear directional bands
+- [ ] Turbulence flow template produces swirling dash pattern
+- [ ] Old flow presets load without error (flowNoiseConfig unchanged)
+
+General
+- [ ] Flow Noise params section unchanged
+- [ ] Mode selector shows correct controls per mode
+- [ ] tsc -p tsconfig.app.json --noEmit: no new errors
+- [ ] All vitest tests pass
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## Phase 26b: Noise System Cleanup
+
+### Context
+Trim noise params to only visually meaningful ones. No new functionality — pure cleanup.
+
+**Changes by mode:**
+- Flow: remove `lacunarity` (fix at 2.0 internally), keep Scale/Octaves/Persistence/Seed
+- Wave: no changes — already correct
+- Turb: remove `intensity`, rename `complexity` → `layers`; keep Strength/Scale/Layers/Swirl/Seed
+
+### Files to Modify (5)
+
+| File | Change |
+|------|--------|
+| `src/core/field.ts` | Remove `lacunarity` from `FlowNoiseConfig`; fix 2.0 in compute; remove `intensity`, rename `complexity→layers` in `NoiseConfig`/`NOISE_DEFAULTS`; update turbulence case |
+| `src/store/slices/field.ts` | Remove `lacunarity` from `FLOW_NOISE_DEFAULTS` |
+| `src/store/index.ts` | Backward-compat migration in `loadPreset`/`loadTemplate`: `complexity→layers`, drop `lacunarity`/`intensity` |
+| `src/components/controls/FieldControls.tsx` | Remove Lacunarity slider; remove Intensity slider; rename Complexity→Layers |
+| `src/store/slices/template.ts` | `turbulence-flow` template: `complexity:3→layers:3`, drop `intensity:0.5` |
+
+### Migration strategy (preset backward compat)
+Old preset `noiseConfig` may have `{ intensity, complexity }`. On load:
+```ts
+layers: raw.layers ?? raw.complexity ?? NOISE_DEFAULTS.layers
+// intensity: silently ignored (not in NoiseConfig anymore)
+// lacunarity in flowNoise: silently ignored (not in FlowNoiseConfig anymore)
+```
+
+### Step Checklist
+
+- [ ] Step 1: `src/core/field.ts` — remove `lacunarity` from FlowNoiseConfig, fix 2.0; remove `intensity`, rename `complexity→layers` in NoiseConfig+NOISE_DEFAULTS; update turbulence switch case
+- [ ] Step 2: `src/store/slices/field.ts` — remove `lacunarity` from FLOW_NOISE_DEFAULTS
+- [ ] Step 3: `src/store/index.ts` — backward-compat migration in loadPreset + loadTemplate
+- [ ] Step 4: `src/components/controls/FieldControls.tsx` — remove Lacunarity + Intensity sliders; rename Complexity→Layers
+- [ ] Step 5: `src/store/slices/template.ts` — fix turbulence-flow template
+- [ ] Step 6: tsc + vitest
+
+### Acceptance Checks
+
+- [ ] Flow shows exactly: Scale, Octaves, Persistence, Seed
+- [ ] Wave shows exactly: Strength, Scale, Frequency, Direction, Phase
+- [ ] Turb shows exactly: Strength, Scale, Layers, Swirl, Seed
+- [ ] No removed params appear anywhere in the UI
+- [ ] Flow field computation works correctly without Lacunarity
+- [ ] Turb field computation correctly uses Layers
+- [ ] Existing presets load without errors after rename
+- [ ] Unknown params in old presets ignored silently
+- [ ] Missing params use defaults
+- [ ] tsc -p tsconfig.app.json --noEmit: no new errors
+- [ ] All vitest tests pass
+- [ ] No console errors
+- [ ] All .md files in root and tasks/ are untouched
