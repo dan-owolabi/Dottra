@@ -297,38 +297,6 @@ describe('edge cases', () => {
   });
 });
 
-// ── Grain noise ───────────────────────────────────────────────────────────────
-
-describe('grain-noise', () => {
-  const cells = makeGrid(10, 10);
-
-  it('values in [0, 1]', () => {
-    const out = computeField(cells, cfg('grain-noise', { noiseConfig: { ...NOISE_DEFAULTS } }));
-    expect(allInRange(out)).toBe(true);
-  });
-
-  it('deterministic — same config produces identical output', () => {
-    const nc = { ...NOISE_DEFAULTS, seed: 42 };
-    const a = computeField(cells, cfg('grain-noise', { noiseConfig: nc }));
-    const b = computeField(cells, cfg('grain-noise', { noiseConfig: nc }));
-    for (let i = 0; i < a.length; i++) expect(a[i]).toBe(b[i]);
-  });
-
-  it('different seeds produce different output', () => {
-    const a = computeField(cells, cfg('grain-noise', { noiseConfig: { ...NOISE_DEFAULTS, seed: 1 } }));
-    const b = computeField(cells, cfg('grain-noise', { noiseConfig: { ...NOISE_DEFAULTS, seed: 2 } }));
-    let differs = false;
-    for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) { differs = true; break; } }
-    expect(differs).toBe(true);
-  });
-
-  it('strength=0 collapses range to ~0.5', () => {
-    const out = computeField(cells, cfg('grain-noise', { noiseConfig: { ...NOISE_DEFAULTS, strength: 0 } }));
-    // After normalise with all-same values, everything should be 0.5
-    for (let i = 0; i < out.length; i++) expect(out[i]).toBeCloseTo(0.5, 3);
-  });
-});
-
 // ── Wave noise ────────────────────────────────────────────────────────────────
 
 describe('wave-noise', () => {

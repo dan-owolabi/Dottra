@@ -120,7 +120,7 @@ export const TEMPLATES: readonly Template[] = [
     grid: { rows: 40, cols: 40 },
     marks: { type: 'pixel', rotation: 0, opacity: 1, dashOptions: DASH_OPT },
     size: {
-      sizeMode: 'fixed',
+      sizeMode: 'field',
       sizeConfig: { fixedSize: 0.95, minSize: 0.1, maxSize: 1.0, sizeCurve: 'linear', sizePowerGamma: 2, coverageBaseSize: 0.95, coverageGamma: 1, coverageThreshold: null },
     },
     field: { fieldType: 'directional-row', origin: CENTER, modifiers: NO_MODS },
@@ -562,26 +562,6 @@ export const TEMPLATES: readonly Template[] = [
 
   // ── Noise templates ───────────────────────────────────────────────────────
 
-  {
-    id: 'grain-texture',
-    name: 'Grain Texture',
-    category: 'A',
-    grid: { rows: 40, cols: 40 },
-    marks: { type: 'dot', rotation: 0, opacity: 1, dashOptions: DASH_OPT },
-    size: {
-      sizeMode: 'field',
-      sizeConfig: { fixedSize: 0.7, minSize: 0.1, maxSize: 1.0, sizeCurve: 'linear', sizePowerGamma: 2, coverageBaseSize: 0.8, coverageGamma: 1, coverageThreshold: null },
-    },
-    field: {
-      fieldType: 'grain-noise',
-      origin: CENTER,
-      modifiers: NO_MODS,
-      noiseConfig: { ...NOISE_DEFAULTS, strength: 0.85, density: 0.5, spread: 0.3, scale: 0.4, seed: 7 } as NoiseConfig,
-    },
-    motion: { animationType: 'none', duration: 1.0, delayStep: 0, easing: 'linear', amplitude: 0.5, jitter: 0 },
-    color: { primaryColor: '#ffffff', backgroundColor: '#111111', mappingMode: 'solid', gradient: [{ position: 0, color: '#111111' }, { position: 1, color: '#ffffff' }] },
-    activateMask: 'all',
-  },
 
   {
     id: 'wave-stripes',

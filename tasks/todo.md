@@ -4550,3 +4550,40 @@ layers: raw.layers ?? raw.complexity ?? NOISE_DEFAULTS.layers
 - [ ] All vitest tests pass
 - [ ] No console errors
 - [ ] All .md files in root and tasks/ are untouched
+
+---
+
+## v2 Phase: Design system + feature parity
+
+Plan: /Users/danny/.claude/plans/stateful-greeting-clock.md (approved 2026-11-05)
+
+### Steps
+- [x] 1. Design tokens (light + dark), `ui` theme slice, tokenise existing v2 components
+- [x] 2. New design-system components + `/v2/design-system` reference page
+- [x] 3. Three-column shell + bottom canvas toolbar (zoom, Fit, Reset, renderer label, theme switch)
+- [x] 4. Templates tab (search, chips, thumbnail cards)
+- [x] 5. Presets tab (save, load, export JSON, delete)
+- [x] 6. Mask: All / Clear / Invert in the Grid section (text/image masks dropped at the user's request)
+- [x] 7. Share button + popover
+- [x] 8. Marks / Color / Motion parity
+- [x] 9. Export: React format, custom width/height
+
+### Acceptance Checks
+- [ ] tsc -p tsconfig.app.json --noEmit: still the 91 pre-existing errors, none new
+- [ ] All vitest tests pass
+- [ ] /v2 works in light and dark; / (v1) unchanged
+- [ ] No console errors
+
+### Review (2026-11-05)
+- Design system: `src/v2/design-system/` (tokens.css, cn.ts, README.md, `/v2/design-system` page). Light and dark themes, switched from the canvas toolbar.
+- Course corrections from the user:
+  - The left column and toolbar now reuse the sidebar's components (no look-alikes).
+  - The Mask section became an All / Clear / Invert row in Grid.
+  - The duplicate Grid → Canvas row is removed.
+  - UI copy trimmed.
+- Verified in the browser at 1512×982:
+  - Template load and search; preset save, load, export and delete.
+  - Share link round trip.
+  - PNG / SVG / CSS / React / GIF / WebM export.
+  - Every Marks row per shape; Color modes and glow; Motion types and easings.
+- Not verified: MP4 export (needs ffmpeg.wasm download).

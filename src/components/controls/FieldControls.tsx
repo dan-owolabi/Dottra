@@ -34,7 +34,7 @@ const FIELD_GROUPS: { group: string; types: { type: FieldType; label: string }[]
     group: 'Noise',
     types: [
       { type: 'flow-noise',        label: 'Flow'        },
-      { type: 'grain-noise',       label: 'Grain'       },
+
       { type: 'wave-noise',        label: 'Wave'        },
       { type: 'turbulence-noise',  label: 'Turbulence'  },
     ],
@@ -154,7 +154,6 @@ export function FieldControls() {
   const setMovingAttractorId = useStore((s) => s.setMovingAttractorId);
 
   const isFlowNoise  = fieldType === 'flow-noise';
-  const isGrainNoise = fieldType === 'grain-noise';
   const isWaveNoise  = fieldType === 'wave-noise';
   const isTurbulence = fieldType === 'turbulence-noise';
 
@@ -229,28 +228,6 @@ export function FieldControls() {
               step={1}
               onChange={(v) => setFlowNoiseConfig({ seed: Math.round(v) })}
             />
-          </div>
-        </div>
-      )}
-
-      {/* Grain Noise Params */}
-      {isGrainNoise && (
-        <div className="space-y-2 pl-2 border-l border-amber-500/30">
-          <ControlLabel>Grain Params</ControlLabel>
-          {fieldComputeSlow && (
-            <p className="text-[10px] text-amber-400/70">Field computation &gt;50ms — try reducing grid size</p>
-          )}
-          <div className="space-y-2">
-            <SliderRow label="Strength" value={noiseConfig.strength} min={0} max={1} step={0.01}
-              display={noiseConfig.strength.toFixed(2)} onChange={(v) => setNoiseConfig({ strength: v })} />
-            <SliderRow label="Scale" value={noiseConfig.scale} min={0} max={1} step={0.01}
-              display={noiseConfig.scale.toFixed(2)} onChange={(v) => setNoiseConfig({ scale: v })} />
-            <SliderRow label="Density" value={noiseConfig.density} min={0} max={1} step={0.01}
-              display={noiseConfig.density.toFixed(2)} onChange={(v) => setNoiseConfig({ density: v })} />
-            <SliderRow label="Spread" value={noiseConfig.spread} min={0} max={1} step={0.01}
-              display={noiseConfig.spread.toFixed(2)} onChange={(v) => setNoiseConfig({ spread: v })} />
-            <SliderRow label="Seed" value={noiseConfig.seed} min={0} max={99} step={1}
-              onChange={(v) => setNoiseConfig({ seed: Math.round(v) })} />
           </div>
         </div>
       )}

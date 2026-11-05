@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../../store';
 import { generateTextMask, generateImageMask } from '../../core/mask';
+import { applyMaskIds } from '../../store/maskApply';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 
@@ -52,9 +53,6 @@ export function MaskControls() {
   const rows = useStore((s) => s.rows);
   const cols = useStore((s) => s.cols);
   const cellSize = useStore((s) => s.cellSize);
-  const activateCells  = useStore((s) => s.activateCells);
-  const deactivateCells = useStore((s) => s.deactivateCells);
-  const clearAll = useStore((s) => s.clearAll);
 
   const [tab, setTab] = useState<Tab>('text');
   const [applyMode, setApplyMode] = useState<ApplyMode>('replace');
@@ -73,14 +71,7 @@ export function MaskControls() {
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   function applyIds(ids: string[]) {
-    if (applyMode === 'replace') {
-      clearAll();
-      activateCells(ids);
-    } else if (applyMode === 'add') {
-      activateCells(ids);
-    } else {
-      deactivateCells(ids);
-    }
+    applyMaskIds(ids, applyMode);
   }
 
   function handleApplyText() {

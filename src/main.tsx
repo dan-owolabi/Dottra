@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import AppV2 from './v2/AppV2.tsx'
+import DesignSystemPage from './v2/design-system/DesignSystemPage.tsx'
 import { decodeSharePayload } from './core/share.ts'
 import { useStore } from './store'
 import { computeRendererMode } from './store/slices/grid'
@@ -65,9 +67,19 @@ if (shareParam) {
   window.history.replaceState({}, '', window.location.pathname);
 }
 
+const isV2 = window.location.pathname === '/v2';
+const isDesignSystem = window.location.pathname === '/v2/design-system';
+
+// v2 is light mode: start from the design's colours unless a share link set them
+if (isV2 && !shareParam) {
+  useStore.setState({ backgroundColor: '#f6f6f6', primaryColor: '#ff4800' });
+}
+// Motion is what GridMotion is for: v2 opens already playing
+if (isV2) useStore.setState({ isPlaying: true });
+
 // ── Render ─────────────────────────────────────────────────────────────────────
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {isDesignSystem ? <DesignSystemPage /> : isV2 ? <AppV2 /> : <App />}
   </StrictMode>,
 )

@@ -24,8 +24,12 @@ export interface SelectionRect {
   y2: number;
 }
 
+/** How empty (inactive) cells are marked: v1 outlines them, v2 shows a small dot. */
+export type EmptyCellStyle = 'outline' | 'dot';
+
 // UI overlay colours — defined outside render, no allocation per call
 const COLOR_INACTIVE_STROKE = 'rgba(255,255,255,0.12)';
+const COLOR_INACTIVE_DOT = '#c4c4c4';
 const COLOR_PENDING_STROKE = 'rgba(99,102,241,0.9)';
 const COLOR_PENDING_FILL = 'rgba(99,102,241,0.15)';
 const COLOR_SEL_RECT_STROKE = 'rgba(99,102,241,0.8)';
@@ -208,6 +212,9 @@ export function renderStandard(
   skipCellIds?: ReadonlySet<string>,
   // Viewport culling — when provided, cells outside the visible row/col range are skipped
   cullBounds?: { minRow: number; maxRow: number; minCol: number; maxCol: number },
+  emptyCellStyle: EmptyCellStyle = 'outline',
+  // Device pixels per CSS pixel — viewport and overlay coordinates are CSS pixels
+  pixelRatio: number = 1,
 ): void {
   const { canvas } = ctx;
 
@@ -217,11 +224,13 @@ export function renderStandard(
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // ── 2. Viewport transform — draw grid ─────────────────────────────────────
-  ctx.setTransform(vpScale, 0, 0, vpScale, vpOffsetX, vpOffsetY);
+  const pr = pixelRatio;
+  ctx.setTransform(vpScale * pr, 0, 0, vpScale * pr, vpOffsetX * pr, vpOffsetY * pr);
 
   const inset = 1; // 1px visual separator between cells
   // Gap is space BETWEEN cells (adds to stride). Mark fills cell's own area unchanged.
   const s = Math.max(1, cellSize - inset * 2);
+  const emptyDotRadius = Math.max(1, cellSize * 0.125);
 
   const animate = isPlaying && animationType !== 'none';
   const safeDuration = duration > 0 ? duration : 1;
@@ -361,6 +370,11 @@ export function renderStandard(
         }
         drawMark(ctx, markType, inst.x, inst.y, _scratchGeom, inst.rotation, inst.opacity, _scratchDash, drawColor);
       }
+    } else if (emptyCellStyle === 'dot') {
+      ctx.fillStyle = COLOR_INACTIVE_DOT;
+      ctx.beginPath();
+      ctx.arc(cx + s / 2, cy + s / 2, emptyDotRadius, 0, TWO_PI);
+      ctx.fill();
     } else {
       ctx.strokeStyle = COLOR_INACTIVE_STROKE;
       ctx.lineWidth = 1;
@@ -374,8 +388,8 @@ export function renderStandard(
     }
   }
 
-  // ── 3. Identity — draw screen-space overlays ──────────────────────────────
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // ── 3. Screen space (CSS pixels) — draw overlays ──────────────────────────
+  ctx.setTransform(pr, 0, 0, pr, 0, 0);
 
   if (selectionRect !== null) {
     const rx = Math.min(selectionRect.x1, selectionRect.x2);

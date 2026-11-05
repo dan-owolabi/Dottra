@@ -85,3 +85,31 @@ When accessing a `Record<Enum, Value>` with a key that is a member of the enum, 
 ### Stray files from misplaced writes
 **What happened:** `tasks/todo.md` and `tasks/lessons.md` ended up duplicated in the repo root after the scaffold destroyed the `tasks/` directory and it was recreated without the correct path.
 **Rule:** After recreating `tasks/`, always verify the files land in `tasks/` and not in the root. Check with `ls` before and after.
+
+### v2 UI comes from the user's Figma designs — find the design before proposing one
+**What happened:** Asked why /v2 used the v1 canvas, I proposed splitting CanvasPanel and designing new v2 overlays myself. The user had already designed the v2 canvas; it just wasn't in the repo.
+**Rule:** For any v2 screen or component, ask for (or locate) the Figma design first. Don't propose or build v2 visuals from scratch, and don't assume "not in the repo" means "not designed".
+
+### Ask what a design element means before implementing it
+**What happened:** The v2 Figma frame showed a grid of small grey dots. I read them as active marks, made every cell active, and coloured the marks grey. They were empty-cell placeholders: v2 replaces v1's square outlines with tiny dots, and clicking a cell turns it into the chosen mark.
+**Rule:** When a design shows editor states (placeholders, empty cells, hover), map each element to the existing behaviour it replaces before changing state or defaults. Change how a state looks; don't change the state itself to fit a mockup.
+
+### New v2 UI must reuse existing patterns, and only what was asked for
+**What happened:** Asked to add Mask to v2, I built a full section (text/image masks, source/mode segments, an Apply button) with styles that didn't match the sidebar. The user only wanted All / Clear / Invert, inside the Grid section.
+**Rule:** Before adding a v2 control, find the nearest existing pattern (here, the Gap slider plus mode row) and copy its structure and styling. Port only the controls the user names. Confirm before porting a whole v1 panel.
+
+### "Create a design system" means reuse it — never build look-alikes
+**What happened:** After extracting the v2 design system, I still invented new components for the templates column (chips, a search field, cards) and the canvas toolbar (a native range slider, toolbar buttons) instead of using the sidebar's own. The user said the result was inconsistent and too wordy, and pointed out that the design system existed for exactly this reason.
+**Rule:**
+- Build new v2 UI only by composing existing components: SidebarSection, Field rows, SliderInput, IconButton, ListDropdown, SegmentedControl.
+- Make a new column mirror Sidebar.tsx exactly: same width, header padding and section structure.
+- No explanatory UI copy; labels only.
+- Don't keep controls the user didn't ask for (e.g. the duplicate Grid → Canvas row).
+
+### Fixing visibility doesn't mean replacing working controls
+**What happened:** To make motion easier to see, I proposed four changes, including turning the Motion Type dropdown into accent tiles. The user kept the other three but asked for the dropdown back.
+**Rule:** When the problem is that something is hard to find, fix where it sits and its default state (placement, toolbar entry, playing by default). Keep the existing control type unless the user asks to change it. Offer a control swap as its own separate option, not bundled into the fix.
+
+### "Make it prominent" isn't a reason to break the design system
+**What happened:** Asked to make the Motion Play button prominent, I turned it into the black primary button. In the sidebar it looked out of place, and the user said it broke the design system. What they wanted was a placement change: Play first, then Type.
+**Rule:** In the v2 sidebar, make something prominent through order and position, never by switching a control to a heavier fill or colour that no neighbouring row uses. When "prominent" is ambiguous, suggest moving it first.

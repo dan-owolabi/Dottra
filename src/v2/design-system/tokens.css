@@ -1,0 +1,136 @@
+/* GridMotion v2 design system — tokens.
+ *
+ * Extracted from the v2 sidebar as built. Components use the ds-* utilities
+ * generated below (bg-ds-control, text-ds-fg-muted, rounded-ds-control, ...),
+ * never raw hex or px values. See README.md for usage rules.
+ *
+ * Theme: <div class="v2-root" data-theme="light|dark">. Popovers are an inverse
+ * (always dark) surface in both themes, so they have their own tokens.
+ */
+
+.v2-root {
+  /* Surfaces */
+  --ds-canvas:          #f6f6f6;  /* workspace behind the artwork */
+  --ds-surface:         #ffffff;  /* panels */
+  --ds-control:         #f3f3f3;  /* inputs, tracks, chips */
+  --ds-control-strong:  #e5e5e5;  /* hover fill, slider fill, icon chips */
+  --ds-control-active:  #ffffff;  /* selected segment / tab */
+  --ds-hairline:        #efeded;  /* dividers, panel borders */
+  --ds-border-strong:   #d8d8d8;  /* dots, outlines on controls */
+
+  /* Text */
+  --ds-fg-strong:       #111111;
+  --ds-fg:              #333333;  /* values, active labels */
+  --ds-fg-muted:        #666666;  /* field labels, icons, inactive segments */
+  --ds-fg-subtle:       #999999;  /* section titles, placeholders, captions */
+
+  /* Brand */
+  --ds-accent:          #ff4800;
+  --ds-accent-hover:    #e64100;
+  --ds-on-accent:       #ffffff;
+  --ds-toggle-on:       #007aff;
+  --ds-danger:          #d4380d;
+
+  /* Inverse popover surface (identical in both themes) */
+  --ds-popover:          #1a1a1a;
+  --ds-popover-control:  #111111;
+  --ds-popover-active:   #2a2a2a;
+  --ds-popover-fg:       #ffffff;
+  --ds-popover-fg-muted: #a3a3a3;
+  --ds-popover-danger:   #ff6b4a;
+
+  /* Elevation */
+  --ds-shadow-segment:         0 1px 4px 0 rgba(203, 203, 203, 0.18);
+  --ds-shadow-segment-inverse: 0 1px 4px 0 rgba(0, 0, 0, 0.5);
+  --ds-shadow-popover:         0 4px 12px rgba(0, 0, 0, 0.2);
+  --ds-shadow-raised:          0 6px 24px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --ds-shadow-accent-ring:     inset 0 0 0 1px var(--ds-accent), 0 1px 4px 0 rgba(255, 72, 0, 0.15);
+
+  /* Layout */
+  --ds-control-h: 30px;
+  --ds-label-w:   92px;
+  --ds-sidebar-w: 340px;
+  --ds-left-w:    320px;
+
+  color-scheme: light;
+}
+
+.v2-root[data-theme="dark"] {
+  --ds-canvas:          #0e0e0e;
+  --ds-surface:         #161616;
+  --ds-control:         #222222;
+  --ds-control-strong:  #2e2e2e;
+  --ds-control-active:  #3a3a3a;
+  --ds-hairline:        #262626;
+  --ds-border-strong:   #4a4a4a;
+
+  --ds-fg-strong:       #ffffff;
+  --ds-fg:              #ededed;
+  --ds-fg-muted:        #a3a3a3;
+  --ds-fg-subtle:       #737373;
+
+  --ds-danger:          #ff6b4a;
+
+  --ds-shadow-segment:  0 1px 4px 0 rgba(0, 0, 0, 0.5);
+  --ds-shadow-raised:   0 6px 24px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-ds-canvas:          var(--ds-canvas);
+  --color-ds-surface:         var(--ds-surface);
+  --color-ds-control:         var(--ds-control);
+  --color-ds-control-strong:  var(--ds-control-strong);
+  --color-ds-control-active:  var(--ds-control-active);
+  --color-ds-hairline:        var(--ds-hairline);
+  --color-ds-border-strong:   var(--ds-border-strong);
+  --color-ds-fg-strong:       var(--ds-fg-strong);
+  --color-ds-fg:              var(--ds-fg);
+  --color-ds-fg-muted:        var(--ds-fg-muted);
+  --color-ds-fg-subtle:       var(--ds-fg-subtle);
+  --color-ds-accent:          var(--ds-accent);
+  --color-ds-accent-hover:    var(--ds-accent-hover);
+  --color-ds-on-accent:       var(--ds-on-accent);
+  --color-ds-toggle-on:       var(--ds-toggle-on);
+  --color-ds-danger:          var(--ds-danger);
+  --color-ds-popover:          var(--ds-popover);
+  --color-ds-popover-control:  var(--ds-popover-control);
+  --color-ds-popover-active:   var(--ds-popover-active);
+  --color-ds-popover-fg:       var(--ds-popover-fg);
+  --color-ds-popover-fg-muted: var(--ds-popover-fg-muted);
+  --color-ds-popover-danger:   var(--ds-popover-danger);
+
+  /* Type scale (size + tracking; line-height inherits) */
+  --text-ds-caption: 10px;    --text-ds-caption--letter-spacing: -0.1px;  --text-ds-caption--line-height: 1.25;
+  --text-ds-value:   11.5px;  --text-ds-value--letter-spacing:   -0.11px;
+  --text-ds-ui:      12px;    --text-ds-ui--letter-spacing:      -0.12px;
+  --text-ds-field:   12.5px;  --text-ds-field--letter-spacing:   -0.12px;
+  --text-ds-title:   12.5px;  --text-ds-title--letter-spacing:   0px;
+  --text-ds-label:   13.5px;  --text-ds-label--letter-spacing:   -0.06px;
+  --text-ds-heading: 15px;    --text-ds-heading--letter-spacing: -0.2px;
+
+  --radius-ds-chip:    4px;
+  --radius-ds-icon:    6px;
+  --radius-ds-segment: 7px;
+  --radius-ds-control: 8px;
+  --radius-ds-card:    12px;
+  --radius-ds-popover: 16px;
+
+  --shadow-ds-segment:         var(--ds-shadow-segment);
+  --shadow-ds-segment-inverse: var(--ds-shadow-segment-inverse);
+  --shadow-ds-popover:         var(--ds-shadow-popover);
+  --shadow-ds-raised:          var(--ds-shadow-raised);
+  --shadow-ds-accent-ring:     var(--ds-shadow-accent-ring);
+}
+
+/* Enter animation for content that mounts in place (opacity + transform only) */
+@keyframes ds-enter {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+.ds-enter {
+  animation: ds-enter 200ms var(--dropdown-ease) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-enter { animation: none; }
+}

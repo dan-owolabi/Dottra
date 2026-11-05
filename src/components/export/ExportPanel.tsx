@@ -1,114 +1,26 @@
 import { useState, useRef } from 'react';
 import { useStore } from '../../store';
-import { generateGrid } from '../../core/grid';
-import { computeField, computeNoise } from '../../core/field';
-import { computeDelays } from '../../core/motion';
-import {
-  compileFormula,
-  evaluateFormulaIntoArray,
-  computeGeometryArrays,
-} from '../../core/formula';
-import { renderToCanvas, type ExportConfig } from '../../renderers/export/ExportRenderer';
-import { parseEdge } from '../../store/slices/network';
+import { renderToCanvas } from '../../renderers/export/ExportRenderer';
 import { exportToSvg } from '../../renderers/export/SvgExporter';
 import {
   renderFrames,
-  type AnimatedExportConfig,
   type AnimExportFormat,
   type AnimExportFps,
   type AnimExportScale,
 } from '../../renderers/export/AnimatedExportRenderer';
 import { generateReactComponent } from '../../renderers/export/ReactExporter';
 import { generateCssLoader, CSS_MAX_CELLS } from '../../renderers/export/CssExporter';
-
-// ── Merge group computation ───────────────────────────────────────────────────
-
-function buildMergeGroups(connections: string[]): { mergeGroups: string[][]; mergedCellIds: Set<string> } {
-  const parent = new Map<string, string>();
-  const find = (id: string): string => {
-    if (!parent.has(id)) parent.set(id, id);
-    if (parent.get(id) !== id) parent.set(id, find(parent.get(id)!));
-    return parent.get(id)!;
-  };
-  const union = (a: string, b: string) => { parent.set(find(a), find(b)); };
-  for (let i = 0; i < connections.length; i++) {
-    const [a, b] = parseEdge(connections[i]!);
-    union(a, b);
-  }
-  const groupMap = new Map<string, Set<string>>();
-  for (let i = 0; i < connections.length; i++) {
-    const [a, b] = parseEdge(connections[i]!);
-    for (const id of [a, b]) {
-      const root = find(id);
-      if (!groupMap.has(root)) groupMap.set(root, new Set());
-      groupMap.get(root)!.add(id);
-    }
-  }
-  const mergeGroups = [...groupMap.values()].map((s) => [...s]);
-  return { mergeGroups, mergedCellIds: new Set(mergeGroups.flat()) };
-}
-
-// ── Formula array computation ─────────────────────────────────────────────────
-
-interface FormulaArrays {
-  formulaScaleValues?:    Float32Array;
-  formulaOpacityValues?:  Float32Array;
-  formulaRotationValues?: Float32Array;
-  formulaDelayValues?:    Float32Array;
-}
-
-function buildFormulaArrays(
-  cells: ReturnType<typeof generateGrid>,
-  s: ReturnType<typeof import('../../store').useStore.getState>,
-  t: number,
-): FormulaArrays {
-  if (!s.formulaMode) return {};
-
-  const { dValues, aValues } = computeGeometryArrays(cells, s.origin, s.rows, s.cols);
-  const result: FormulaArrays = {};
-
-  const scaleFn = compileFormula(s.scaleFormula);
-  if (scaleFn) {
-    result.formulaScaleValues = new Float32Array(cells.length);
-    evaluateFormulaIntoArray(scaleFn, cells, dValues, aValues, s.rows, s.cols, t, result.formulaScaleValues, false);
-  }
-
-  const opacityFn = compileFormula(s.opacityFormula);
-  if (opacityFn) {
-    result.formulaOpacityValues = new Float32Array(cells.length);
-    evaluateFormulaIntoArray(opacityFn, cells, dValues, aValues, s.rows, s.cols, t, result.formulaOpacityValues, false);
-  }
-
-  const rotationFn = compileFormula(s.rotationFormula);
-  if (rotationFn) {
-    result.formulaRotationValues = new Float32Array(cells.length);
-    evaluateFormulaIntoArray(rotationFn, cells, dValues, aValues, s.rows, s.cols, t, result.formulaRotationValues, true);
-  }
-
-  const delayFn = compileFormula(s.delayFormula);
-  if (delayFn) {
-    result.formulaDelayValues = new Float32Array(cells.length);
-    evaluateFormulaIntoArray(delayFn, cells, dValues, aValues, s.rows, s.cols, t, result.formulaDelayValues, false);
-  }
-
-  return result;
-}
+import {
+  buildExportConfig,
+  buildAnimatedExportConfig,
+  computeExportDelays,
+  triggerDownload,
+  type BgMode,
+} from './exportConfig';
 
 type ExportFormat = 'svg' | 'png' | 'react' | 'css';
-type BgMode = 'solid' | 'transparent';
 type ScaleOption = 1 | 2 | 3 | 4;
 type ExportStatus = 'idle' | 'rendering' | 'encoding' | 'done' | 'cancelled';
-
-function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
 
 // ── Shared pill button ────────────────────────────────────────────────────────
 
@@ -198,65 +110,7 @@ export function ExportPanel() {
     setLoading(true);
     try {
       const s = useStore.getState();
-
-      // Build cells (nx/ny for field; col/row for export coords)
-      const cells = generateGrid(s.rows, s.cols, 1);
-
-      // Compute field values
-      const fieldValues = computeField(cells, {
-        fieldType: s.fieldType,
-        origin: s.origin,
-        modifiers: s.modifiers,
-        flowNoise: s.flowNoiseConfig,
-        attractors: s.attractors,
-      });
-
-      const formulaArrays = buildFormulaArrays(cells, s, 0);
-      const noiseValues = computeNoise(cells);
-
-      const cfg: ExportConfig = {
-        cells,
-        activeCells: s.activeCells,
-        rows: s.rows,
-        cols: s.cols,
-        cellSize: s.cellSize,
-        rowGap: s.rowGap,
-        colGap: s.colGap,
-        markType: s.markType,
-        rotation: s.rotation,
-        opacity: s.opacity,
-        markOptions: s.markOptions,
-        sizeMode: s.sizeMode,
-        sizeConfig: s.sizeConfig,
-        dashLengthMode: s.dashLengthMode,
-        dashLengthConfig: s.dashLengthConfig,
-        dashThicknessMode: s.dashThicknessMode,
-        dashThicknessConfig: s.dashThicknessConfig,
-        markGeometryConfig: s.geometryByType[s.markType]!,
-        fieldValues,
-        fieldType: s.fieldType,
-        backgroundColor: s.backgroundColor,
-        colorMode: s.mappingMode,
-        primaryColor: s.primaryColor,
-        gradient: s.gradient,
-        paletteStops: s.paletteStops,
-        backgroundMode: bgMode,
-        ...formulaArrays,
-        repeatConfig: s.repeatConfig,
-        transformConfig: s.transformConfig,
-        noiseValues,
-        originX: s.origin.x,
-        originY: s.origin.y,
-        cellColors: s.cellColors,
-        blobConfig: s.blobConfig,
-        ...(s.mergeConfig.enabled && s.connections.length > 0 ? (() => {
-          const cellsById: Record<string, (typeof cells)[0]> = {};
-          for (const c of cells) cellsById[c.id] = c;
-          const { mergeGroups, mergedCellIds } = buildMergeGroups(s.connections);
-          return { mergeConfig: s.mergeConfig, mergeGroups, mergedCellIds, cellsById };
-        })() : {}),
-        textOverlayConfig: (s.textMode === 'overlay' && s.overlayConfig.visible) ? s.overlayConfig : undefined,
-      };
+      const cfg = buildExportConfig(bgMode);
 
       const ts = Date.now();
 
@@ -277,16 +131,14 @@ export function ExportPanel() {
           }, 'image/png');
         });
       } else if (format === 'react') {
-        const randomValues = new Float32Array(cells.length).map(() => Math.random());
-        const delayValues = computeDelays(fieldValues, randomValues, s.delayStep, s.jitter);
+        const delayValues = computeExportDelays(cfg);
         const tsx = generateReactComponent(
           cfg, delayValues, reactWidth, reactHeight, includeAnimation,
           s.animationType, s.duration, s.easing, s.amplitude,
         );
         triggerDownload(new Blob([tsx], { type: 'text/plain' }), `gridmotion-${ts}.tsx`);
       } else if (format === 'css') {
-        const randomValues = new Float32Array(cells.length).map(() => Math.random());
-        const delayValues = computeDelays(fieldValues, randomValues, s.delayStep, s.jitter);
+        const delayValues = computeExportDelays(cfg);
         const html = generateCssLoader(
           cfg, delayValues, s.animationType, s.duration, s.easing, s.amplitude,
         );
@@ -299,78 +151,6 @@ export function ExportPanel() {
 
   // ── Animated export ────────────────────────────────────────────────────────
 
-  function buildAnimConfig(bgModeSolid: BgMode): AnimatedExportConfig {
-    const s = useStore.getState();
-    const cells = generateGrid(s.rows, s.cols, 1);
-    const fieldValues = computeField(cells, {
-      fieldType: s.fieldType,
-      origin: s.origin,
-      modifiers: s.modifiers,
-      flowNoise: s.flowNoiseConfig,
-      attractors: s.attractors,
-    });
-    // random values for jitter — seeded from existing randomValues in store if available
-    const randomValues = new Float32Array(cells.length).map(() => Math.random());
-    const delayValues = computeDelays(fieldValues, randomValues, s.delayStep, s.jitter);
-    const formulaArrays = buildFormulaArrays(cells, s, 0);
-    const noiseValues = computeNoise(cells);
-
-    return {
-      // ExportConfig fields
-      cells,
-      activeCells: s.activeCells,
-      rows: s.rows,
-      cols: s.cols,
-      cellSize: s.cellSize,
-      rowGap: s.rowGap,
-      colGap: s.colGap,
-      markType: s.markType,
-      rotation: s.rotation,
-      opacity: s.opacity,
-      markOptions: s.markOptions,
-      sizeMode: s.sizeMode,
-      sizeConfig: s.sizeConfig,
-      dashLengthMode: s.dashLengthMode,
-      dashLengthConfig: s.dashLengthConfig,
-      dashThicknessMode: s.dashThicknessMode,
-      dashThicknessConfig: s.dashThicknessConfig,
-      markGeometryConfig: s.geometryByType[s.markType]!,
-      fieldValues,
-      fieldType: s.fieldType,
-      backgroundColor: s.backgroundColor,
-      colorMode: s.mappingMode,
-      primaryColor: s.primaryColor,
-      gradient: s.gradient,
-      paletteStops: s.paletteStops,
-      backgroundMode: bgModeSolid,
-      ...formulaArrays,
-      repeatConfig: s.repeatConfig,
-      transformConfig: s.transformConfig,
-      noiseValues,
-      originX: s.origin.x,
-      originY: s.origin.y,
-      cellColors: s.cellColors,
-      blobConfig: s.blobConfig,
-      ...(s.mergeConfig.enabled && s.connections.length > 0 ? (() => {
-        const cellsById: Record<string, (typeof cells)[0]> = {};
-        for (const c of cells) cellsById[c.id] = c;
-        const { mergeGroups, mergedCellIds } = buildMergeGroups(s.connections);
-        return { mergeConfig: s.mergeConfig, mergeGroups, mergedCellIds, cellsById };
-      })() : {}),
-      textOverlayConfig: (s.textMode === 'overlay' && s.overlayConfig.visible) ? s.overlayConfig : undefined,
-      // AnimatedExportConfig fields
-      animFormat,
-      exportDuration: animDuration,
-      fps: animFps,
-      exportScale: animScale,
-      animationType: s.animationType,
-      animDuration: s.duration,
-      delayValues,
-      easing: s.easing,
-      amplitude: s.amplitude,
-    };
-  }
-
   async function startAnimatedExport() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -378,7 +158,12 @@ export function ExportPanel() {
     setExportProgress(0);
 
     try {
-      const cfg = buildAnimConfig(bgMode);
+      const cfg = buildAnimatedExportConfig(bgMode, {
+        animFormat,
+        exportDuration: animDuration,
+        fps: animFps,
+        exportScale: animScale,
+      });
       const animHeightPx = Math.round(animWidth * (rows / cols));
 
       const frames = await renderFrames(

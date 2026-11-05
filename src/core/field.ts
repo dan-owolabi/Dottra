@@ -16,7 +16,6 @@ export type FieldType =
   | 'radial-angle'
   | 'radial-tangent'
   | 'flow-noise'
-  | 'grain-noise'
   | 'wave-noise'
   | 'turbulence-noise';
 
@@ -85,7 +84,7 @@ export interface FieldConfig {
   origin: FieldOrigin;
   modifiers: FieldModifiers;
   flowNoise?: FlowNoiseConfig;  // only used when fieldType === 'flow-noise'
-  noiseConfig?: NoiseConfig;    // used by grain-noise / wave-noise / turbulence-noise
+  noiseConfig?: NoiseConfig;    // used by wave-noise / turbulence-noise
   attractors?: Attractor[];     // applied to any field type as a post-pass
 }
 
@@ -157,17 +156,6 @@ function seededRandom(seed: number): () => number {
     s = (Math.imul(s ^ (s >>> 16), 0x45d9f3b)) >>> 0;
     return ((s ^ (s >>> 16)) >>> 0) / 0x100000000;
   };
-}
-
-/**
- * Integer bit-mix hash — maps any integer to a deterministic float in [0, 1).
- * Used for per-cell grain noise so no PRNG state needs to be threaded.
- */
-function fxhash(n: number): number {
-  let h = ((n ^ (n >>> 16)) * 0x45d9f3b) | 0;
-  h = ((h ^ (h >>> 16)) * 0x45d9f3b) | 0;
-  h = (h ^ (h >>> 16)) | 0;
-  return (h >>> 0) / 0x100000000;
 }
 
 /**
@@ -277,31 +265,6 @@ export function computeField(cells: Cell[], config: FieldConfig): Float32Array {
 
         // Map fBm output (~[-1,1]) to [0,1]
         out[i] = ampMax > 0 ? (value / ampMax + 1) * 0.5 : 0.5;
-      }
-      normalise(out, n);
-      break;
-    }
-
-    case 'grain-noise': {
-      // Deterministic per-cell (or per-cluster) hash noise.
-      // spread controls block clustering; density biases the distribution.
-      const nc = config.noiseConfig ?? NOISE_DEFAULTS;
-      const clusterSize = Math.max(1, Math.round(nc.spread * 10));
-      // density power curve: density=0 → exp=2 (sparse), density=0.5 → exp=1, density=1 → exp=0.5
-      const densityExp = Math.pow(2, 1 - 2 * nc.density);
-      const seedBase = (nc.seed * 1000) | 0;
-
-      for (let i = 0; i < n; i++) {
-        const cell = cells[i]!;
-        const cr = Math.floor(cell.row / clusterSize);
-        const cc = Math.floor(cell.col / clusterSize);
-        // Combine cluster coords + seed into a single hash key
-        const hashKey = (seedBase + (cr * 73856093) ^ (cc * 19349663)) | 0;
-        let v = fxhash(hashKey);
-        // Apply density power curve
-        v = Math.pow(v, densityExp);
-        // Apply strength (blend toward 0.5)
-        out[i] = 0.5 + (v - 0.5) * nc.strength;
       }
       normalise(out, n);
       break;

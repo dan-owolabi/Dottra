@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../../store';
 import { generateGrid, getCellAt, getCellsInRect, type Cell } from '../../core/grid';
 import { computeField, computeNoise } from '../../core/field';
@@ -12,7 +12,7 @@ import {
   compileFormula,
   type FormulaFn,
 } from '../../core/formula';
-import { renderStandard, type SelectionRect } from '../../renderers/standard/CanvasRenderer';
+import { renderStandard, type SelectionRect, type EmptyCellStyle } from '../../renderers/standard/CanvasRenderer';
 import { renderBlobLayer } from '../../renderers/standard/blob';
 import { PixiRenderer, type PixiFrameState } from '../../renderers/performance/PixiRenderer';
 import { computeLassoSelection, type Point } from './lasso';
@@ -26,7 +26,34 @@ type DragMode = 'add' | 'subtract' | 'toggle';
 
 interface Viewport { scale: number; offsetX: number; offsetY: number; }
 
-export function CanvasPanel() {
+/** Viewport controls handed to a custom toolbar (v2) */
+export interface CanvasViewportControls {
+  scale: number;
+  zoomTo: (scale: number) => void;
+  fit: () => void;
+  reset: () => void;
+}
+
+interface CanvasPanelProps {
+  /**
+   * v1: dark backdrop, renderer badge, zoom controls, outlined empty cells.
+   * v2: bare canvas, empty cells shown as small dots.
+   */
+  variant?: 'v1' | 'v2';
+  /** Rendered bottom-centre over the canvas (v2's floating toolbar) */
+  toolbar?: (vp: CanvasViewportControls) => ReactNode;
+}
+
+// Shortcuts must not swallow keys typed into form fields (e.g. Space in a preset name)
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
+}
+
+export function CanvasPanel({ variant = 'v1', toolbar }: CanvasPanelProps = {}) {
+  const chrome = variant === 'v1';
+  // Constant per mount; read inside the rAF loop
+  const emptyCellStyleRef = useRef<EmptyCellStyle>(chrome ? 'outline' : 'dot');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -78,6 +105,11 @@ export function CanvasPanel() {
   const viewportRef  = useRef<Viewport>({ scale: 1, offsetX: 0, offsetY: 0 });
   // Smoothed viewport — rAF lerps this toward viewportRef (zoom deceleration)
   const smoothVpRef  = useRef<Viewport>({ scale: 1, offsetX: 0, offsetY: 0 });
+
+  // Canvas backing store is sized in device pixels so it stays sharp on HiDPI screens.
+  // Layout, viewport and hit-testing all stay in CSS pixels; drawing scales by dprRef.
+  const dprRef     = useRef(1);
+  const cssSizeRef = useRef({ width: 0, height: 0 });
 
   // Grid centering offsets — kept in sync with store
   const offsetXRef = useRef(0);
@@ -162,8 +194,8 @@ export function CanvasPanel() {
     const { rows, cols, cellSize, colGap, rowGap } = useStore.getState();
     const gridW = cols * cellSize + Math.max(0, cols - 1) * colGap;
     const gridH = rows * cellSize + Math.max(0, rows - 1) * rowGap;
-    offsetXRef.current = Math.floor((canvas.width - gridW) / 2);
-    offsetYRef.current = Math.floor((canvas.height - gridH) / 2);
+    offsetXRef.current = Math.floor((cssSizeRef.current.width - gridW) / 2);
+    offsetYRef.current = Math.floor((cssSizeRef.current.height - gridH) / 2);
   }
 
   // ── Zoom helper (pivot in screen space) ───────────────────────────────────
@@ -190,14 +222,15 @@ export function CanvasPanel() {
     const padding = 40;
     const gridW = cols * cellSize + Math.max(0, cols - 1) * colGap;
     const gridH = rows * cellSize + Math.max(0, rows - 1) * rowGap;
+    const { width: viewW, height: viewH } = cssSizeRef.current;
     const fitScale = Math.max(0.1, Math.min(10, Math.min(
-      (canvas.width  - padding * 2) / gridW,
-      (canvas.height - padding * 2) / gridH,
+      (viewW - padding * 2) / gridW,
+      (viewH - padding * 2) / gridH,
     )));
     const vp = viewportRef.current;
     vp.scale   = fitScale;
-    vp.offsetX = canvas.width  / 2 - (offsetXRef.current + gridW / 2) * fitScale;
-    vp.offsetY = canvas.height / 2 - (offsetYRef.current + gridH / 2) * fitScale;
+    vp.offsetX = viewW / 2 - (offsetXRef.current + gridW / 2) * fitScale;
+    vp.offsetY = viewH / 2 - (offsetYRef.current + gridH / 2) * fitScale;
     setDisplayScale(fitScale);
   }
 
@@ -408,15 +441,20 @@ export function CanvasPanel() {
 
     const resize = () => {
       const { width, height } = container.getBoundingClientRect();
-      canvas.width = Math.floor(width);
-      canvas.height = Math.floor(height);
+      const dpr = window.devicePixelRatio || 1;
+      dprRef.current = dpr;
+      cssSizeRef.current.width  = Math.floor(width);
+      cssSizeRef.current.height = Math.floor(height);
+      canvas.width  = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
       // Keep blob canvas in sync with main canvas pixel dimensions
       if (blobCanvasRef.current) {
         blobCanvasRef.current.width  = canvas.width;
         blobCanvasRef.current.height = canvas.height;
       }
       recomputeOffsets();
-      pixiRendererRef.current?.resize(canvas.width, canvas.height);
+      // PixiJS applies devicePixelRatio itself, so it takes CSS size
+      pixiRendererRef.current?.resize(cssSizeRef.current.width, cssSizeRef.current.height);
     };
 
     const observer = new ResizeObserver(resize);
@@ -428,6 +466,7 @@ export function CanvasPanel() {
   // ── Spacebar listeners ────────────────────────────────────────────────────
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return;
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         isSpaceHeldRef.current = true;
@@ -736,6 +775,7 @@ export function CanvasPanel() {
       const SMOOTH = 0.2;
       const sv = smoothVpRef.current;
       const tv = viewportRef.current;
+      const dpr = dprRef.current;
       sv.scale   += (tv.scale   - sv.scale)   * SMOOTH;
       sv.offsetX += (tv.offsetX - sv.offsetX) * SMOOTH;
       sv.offsetY += (tv.offsetY - sv.offsetY) * SMOOTH;
@@ -791,9 +831,9 @@ export function CanvasPanel() {
         const strideXCull = cellSize + colGap;
         const strideYCull = cellSize + rowGap;
         const vpMinXCull = (-sv.offsetX) / sv.scale;
-        const vpMaxXCull = (canvas.width  - sv.offsetX) / sv.scale;
+        const vpMaxXCull = (cssSizeRef.current.width  - sv.offsetX) / sv.scale;
         const vpMinYCull = (-sv.offsetY) / sv.scale;
-        const vpMaxYCull = (canvas.height - sv.offsetY) / sv.scale;
+        const vpMaxYCull = (cssSizeRef.current.height - sv.offsetY) / sv.scale;
         const cullBounds = {
           minRow: Math.max(0,       Math.floor((vpMinYCull - offsetYRef.current) / strideYCull)),
           maxRow: Math.min(rows - 1, Math.ceil((vpMaxYCull - offsetYRef.current) / strideYCull)),
@@ -861,6 +901,8 @@ export function CanvasPanel() {
           blobConfig.enabled,
           mergeConfig.enabled ? mergedCellIdsRef.current : undefined,
           cullBounds,
+          emptyCellStyleRef.current,
+          dpr,
         );
 
         // ── Merge layer (Standard only) — per-group metaball compositing ────
@@ -882,8 +924,8 @@ export function CanvasPanel() {
 
           // Cap at 50 groups and skip groups entirely outside the viewport
           const MAX_MERGE_GROUPS = 50;
-          const vpScreenW = canvas.width;
-          const vpScreenH = canvas.height;
+          const vpScreenW = cssSizeRef.current.width;
+          const vpScreenH = cssSizeRef.current.height;
           let groupsDrawn = 0;
 
           for (let mgi = 0; mgi < mergeGroupsRef.current.length && groupsDrawn < MAX_MERGE_GROUPS; mgi++) {
@@ -925,12 +967,14 @@ export function CanvasPanel() {
               }
               bc.globalAlpha = cellOpacity;
               bc.beginPath();
-              bc.arc(screenX, screenY, screenRadius, 0, TWO_PI);
+              // Blob canvas is in device pixels
+              bc.arc(screenX * dpr, screenY * dpr, screenRadius * dpr, 0, TWO_PI);
               bc.fill();
             }
             bc.globalAlpha = 1;
             ctx.save();
-            ctx.filter = `blur(${Math.max(0.5, effectiveBlur).toFixed(2)}px) contrast(20)`;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.filter = `blur(${Math.max(0.5, effectiveBlur * dpr).toFixed(2)}px) contrast(20)`;
             ctx.drawImage(bc.canvas, 0, 0);
             ctx.restore();
           }
@@ -972,14 +1016,16 @@ export function CanvasPanel() {
           if (bc.canvas.width !== mainCanvas.width)  bc.canvas.width  = mainCanvas.width;
           if (bc.canvas.height !== mainCanvas.height) bc.canvas.height = mainCanvas.height;
 
+          // Blob layer works in device pixels: identity transform, viewport and blur scaled by dpr
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
           renderBlobLayer(
             ctx, bc,
             cellsRef.current, activeCells,
-            sv.scale, sv.offsetX, sv.offsetY,
+            sv.scale * dpr, sv.offsetX * dpr, sv.offsetY * dpr,
             offsetXRef.current, offsetYRef.current,
             cellSize, colGap, rowGap,
-            effectiveRadius, blurPx, blobConfig.color,
-            cellOpacities, glowPx || undefined,
+            effectiveRadius, blurPx * dpr, blobConfig.color,
+            cellOpacities, glowPx ? glowPx * dpr : undefined,
           );
         }
 
@@ -989,7 +1035,7 @@ export function CanvasPanel() {
           const gridH = rows * cellSize + Math.max(0, rows - 1) * rowGap;
           const tx = offsetXRef.current + overlayConfig.positionX * gridW;
           const ty = offsetYRef.current + overlayConfig.positionY * gridH;
-          ctx.setTransform(sv.scale, 0, 0, sv.scale, sv.offsetX, sv.offsetY);
+          ctx.setTransform(sv.scale * dpr, 0, 0, sv.scale * dpr, sv.offsetX * dpr, sv.offsetY * dpr);
           ctx.font = `${overlayConfig.weight} ${overlayConfig.fontSize}px ${overlayConfig.font}`;
           ctx.textBaseline = 'top';
           ctx.textAlign = overlayConfig.alignment === 'center' ? 'center'
@@ -1003,7 +1049,7 @@ export function CanvasPanel() {
 
         // ── Attractor overlay (Standard only) ─────────────────────────────
         if (attractors.length > 0) {
-          ctx.setTransform(sv.scale, 0, 0, sv.scale, sv.offsetX, sv.offsetY);
+          ctx.setTransform(sv.scale * dpr, 0, 0, sv.scale * dpr, sv.offsetX * dpr, sv.offsetY * dpr);
           const gridW = cols * cellSize + Math.max(0, cols - 1) * colGap;
           const gridH = rows * cellSize + Math.max(0, rows - 1) * rowGap;
 
@@ -1035,7 +1081,7 @@ export function CanvasPanel() {
 
         // ── Lasso path overlay (Standard only) ──────────────────────────────
         if (isLassoDrawingRef.current && lassoPathRef.current.length > 1) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.beginPath();
           const p0 = lassoPathRef.current[0]!;
           ctx.moveTo(sv.offsetX + p0.x * sv.scale, sv.offsetY + p0.y * sv.scale);
@@ -1063,7 +1109,7 @@ export function CanvasPanel() {
             const cy = offsetYRef.current + pendCell.row * strideY + cellSize / 2;
             const screenX = sv.offsetX + cx * sv.scale;
             const screenY = sv.offsetY + cy * sv.scale;
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.beginPath();
             ctx.moveTo(screenX, screenY);
             ctx.lineTo(mouseScreenRef.current.x, mouseScreenRef.current.y);
@@ -1377,9 +1423,8 @@ export function CanvasPanel() {
 
   // ── Zoom slider handler ───────────────────────────────────────────────────
   function handleZoomChange(newScale: number) {
-    const canvas = canvasRef.current;
-    const cx = canvas ? canvas.width / 2 : 0;
-    const cy = canvas ? canvas.height / 2 : 0;
+    const cx = cssSizeRef.current.width / 2;
+    const cy = cssSizeRef.current.height / 2;
     applyZoom(newScale, cx, cy);
     const vp = viewportRef.current;
     const sv = smoothVpRef.current;
@@ -1397,21 +1442,28 @@ export function CanvasPanel() {
   else if (isHoveringOverlay)      cursorClass = 'cursor-grab';
 
   return (
-    <div ref={containerRef} className="relative flex-[65] overflow-hidden bg-[#0a0a0a]">
-      <RendererIndicator />
-      <ViewportControls
-        displayScale={displayScale}
-        onZoomChange={handleZoomChange}
-        onReset={handleReset}
-        onFit={handleFit}
-      />
+    <div ref={containerRef} className={`relative flex-[65] overflow-hidden${chrome ? ' bg-[#0a0a0a]' : ''}`}>
+      {chrome && <RendererIndicator />}
+      {chrome && (
+        <ViewportControls
+          displayScale={displayScale}
+          onZoomChange={handleZoomChange}
+          onReset={handleReset}
+          onFit={handleFit}
+        />
+      )}
+      {toolbar && (
+        <div className="absolute bottom-[16px] left-1/2 -translate-x-1/2 z-20">
+          {toolbar({ scale: displayScale, zoomTo: handleZoomChange, fit: handleFit, reset: handleReset })}
+        </div>
+      )}
       {/* PixiJS canvas host — below the standard canvas in DOM order */}
       <div ref={pixiHostRef} className="absolute inset-0 pointer-events-none" />
       {/* Standard canvas — always on top for pointer events;
           visibility:hidden in Performance mode keeps events alive */}
       <canvas
         ref={canvasRef}
-        className={`absolute inset-0 touch-none ${cursorClass}${rendererMode === 'performance' ? ' invisible' : ''}`}
+        className={`absolute inset-0 w-full h-full touch-none ${cursorClass}${rendererMode === 'performance' ? ' invisible' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

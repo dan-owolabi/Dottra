@@ -6,7 +6,7 @@ import type { Attractor, FlowNoiseConfig, NoiseConfig } from './slices/field';
 import { type MotionSlice, motionDefaults } from './slices/motion';
 import { type ColorSlice, colorDefaults } from './slices/color';
 import { type MaskSlice, maskDefaults } from './slices/mask';
-import { type TemplateSlice, templateDefaults, TEMPLATES } from './slices/template';
+import { type TemplateSlice, type Template, templateDefaults, TEMPLATES } from './slices/template';
 import { type PresetSlice, type Preset, presetDefaults } from './slices/preset';
 import { type FormulaSlice, formulaDefaults } from './slices/formula';
 import { type GeometrySlice, geometryDefaults } from './slices/geometry';
@@ -15,9 +15,10 @@ import { type TransformSlice, transformDefaults } from './slices/transform';
 import { type LassoSlice, lassoDefaults } from './slices/lasso';
 import { type NetworkSlice, networkDefaults, canonicalEdge, parseCellId, MERGE_DEFAULTS } from './slices/network';
 import { type TextSlice, textDefaults } from './slices/text';
+import { type UiSlice, type UiTheme, uiDefaults, UI_THEME_STORAGE_KEY } from './slices/ui';
 import { rasteriseText } from '../core/text';
 
-type StoreState =
+export type StoreState =
   & GridSlice
   & MarksSlice
   & FieldSlice
@@ -32,9 +33,81 @@ type StoreState =
   & TransformSlice
   & LassoSlice
   & NetworkSlice
-  & TextSlice;
+  & TextSlice
+  & UiSlice;
+
+/**
+ * Store fields a template sets. Pure, so the v2 template gallery can render a
+ * thumbnail without loading the template into the editor.
+ */
+export function templateToState(t: Template): Partial<StoreState> {
+  return {
+    // Grid
+    rows: t.grid.rows,
+    cols: t.grid.cols,
+    rendererMode: computeRendererMode(t.grid.rows, t.grid.cols),
+    activeCells: t.activateMask === 'all' ? allActive(t.grid.rows, t.grid.cols) : {},
+    // Marks
+    markType: t.marks.type,
+    rotation: t.marks.rotation,
+    opacity: t.marks.opacity,
+    markOptions: t.marks.dashOptions,
+    sizeMode: t.size.sizeMode,
+    sizeConfig: t.size.sizeConfig,
+    // Dash mapping — reset to defaults on every template load
+    dashLengthMode: 'fixed',
+    dashLengthConfig: marksDefaults.dashLengthConfig,
+    dashThicknessMode: 'fixed',
+    dashThicknessConfig: marksDefaults.dashThicknessConfig,
+    // Field
+    fieldType: t.field.fieldType,
+    origin: t.field.origin,
+    modifiers: t.field.modifiers,
+    flowNoiseConfig: t.field.flowNoise ?? { ...FLOW_NOISE_DEFAULTS },
+    noiseConfig: t.field.noiseConfig ?? { ...NOISE_DEFAULTS },
+    attractors: t.field.attractors ?? [],
+    setOriginMode: false,
+    movingAttractorId: null,
+    // Motion (isPlaying intentionally preserved)
+    animationType: t.motion.animationType,
+    duration: t.motion.duration,
+    delayStep: t.motion.delayStep,
+    easing: t.motion.easing,
+    amplitude: t.motion.amplitude,
+    jitter: t.motion.jitter,
+    // Color
+    primaryColor: t.color.primaryColor,
+    backgroundColor: t.color.backgroundColor,
+    mappingMode: t.color.mappingMode,
+    gradient: t.color.gradient,
+    // Mask
+    maskedCells: {},
+    // Repeat / Transform — use template values if present, else defaults
+    repeatConfig: t.repeat ?? { ...repeatDefaults.repeatConfig },
+    transformConfig: t.transform ?? { ...transformDefaults.transformConfig },
+    cellColors: {},
+    // Network — use template values if present, else clear
+    connections:     t.network?.connections    ?? [],
+    connectionStyle: t.network?.style          ?? { ...networkDefaults.connectionStyle },
+    blobConfig:      t.network?.blob   ? { ...t.network.blob,   enabled: true } : { ...networkDefaults.blobConfig },
+    mergeConfig:     t.network?.mergeConfig ? { ...t.network.mergeConfig, enabled: true } : { ...MERGE_DEFAULTS },
+    // Text — use template values if present, else reset
+    textMode:      t.text?.mode    ?? textDefaults.textMode,
+    maskConfig:    t.text?.mask    ?? { ...textDefaults.maskConfig },
+    overlayConfig: t.text?.overlay ?? { ...textDefaults.overlayConfig },
+    // Template
+    activeTemplate: t.id,
+  };
+}
 
 export const useStore = create<StoreState>()((set, get) => ({
+  // ── UI (v2 chrome) ────────────────────────────────────────────────────────
+  ...uiDefaults,
+  setUiTheme: (theme) => {
+    set({ uiTheme: theme });
+    try { localStorage.setItem(UI_THEME_STORAGE_KEY, theme); } catch {}
+  },
+
   // ── Lasso ─────────────────────────────────────────────────────────────────
   ...lassoDefaults,
   setToolMode: (mode) => set({ toolMode: mode }),
@@ -276,65 +349,7 @@ export const useStore = create<StoreState>()((set, get) => ({
   loadTemplate: (id) => {
     const t = TEMPLATES.find((tmpl) => tmpl.id === id);
     if (!t) return;
-    set({
-      // Grid
-      rows: t.grid.rows,
-      cols: t.grid.cols,
-      rendererMode: computeRendererMode(t.grid.rows, t.grid.cols),
-      activeCells: t.activateMask === 'all' ? allActive(t.grid.rows, t.grid.cols) : {},
-      // Marks
-      markType: t.marks.type,
-      rotation: t.marks.rotation,
-      opacity: t.marks.opacity,
-      markOptions: t.marks.dashOptions,
-      sizeMode: t.size.sizeMode,
-      sizeConfig: t.size.sizeConfig,
-      // Dash mapping — reset to defaults on every template load
-      dashLengthMode: 'fixed',
-      dashLengthConfig: marksDefaults.dashLengthConfig,
-      dashThicknessMode: 'fixed',
-      dashThicknessConfig: marksDefaults.dashThicknessConfig,
-      // Field
-      fieldType: t.field.fieldType,
-      origin: t.field.origin,
-      modifiers: t.field.modifiers,
-      flowNoiseConfig: t.field.flowNoise ?? { ...FLOW_NOISE_DEFAULTS },
-      noiseConfig: t.field.noiseConfig ?? { ...NOISE_DEFAULTS },
-      attractors: t.field.attractors ?? [],
-      setOriginMode: false,
-      movingAttractorId: null,
-      // Motion (isPlaying intentionally preserved)
-      animationType: t.motion.animationType,
-      duration: t.motion.duration,
-      delayStep: t.motion.delayStep,
-      easing: t.motion.easing,
-      amplitude: t.motion.amplitude,
-      jitter: t.motion.jitter,
-      // Color
-      primaryColor: t.color.primaryColor,
-      backgroundColor: t.color.backgroundColor,
-      mappingMode: t.color.mappingMode,
-      gradient: t.color.gradient,
-      // Mask
-      maskedCells: {},
-      // Repeat / Transform — use template values if present, else defaults
-      repeatConfig: t.repeat ?? { ...repeatDefaults.repeatConfig },
-      transformConfig: t.transform ?? { ...transformDefaults.transformConfig },
-      cellColors: {},
-      // Network — use template values if present, else clear
-      connections:     t.network?.connections    ?? [],
-      connectionStyle: t.network?.style          ?? { ...networkDefaults.connectionStyle },
-      blobConfig:      t.network?.blob   ? { ...t.network.blob,   enabled: true } : { ...networkDefaults.blobConfig },
-      mergeConfig:     t.network?.mergeConfig ? { ...t.network.mergeConfig, enabled: true } : { ...MERGE_DEFAULTS },
-      // Text — use template values if present, else reset
-      textMode:      t.text?.mode    ?? textDefaults.textMode,
-      maskConfig:    t.text?.mask    ?? { ...textDefaults.maskConfig },
-      overlayConfig: t.text?.overlay ?? { ...textDefaults.overlayConfig },
-      // Template
-      activeTemplate: t.id,
-      // Signal CanvasPanel to reset viewport to fit
-      viewportResetCount: get().viewportResetCount + 1,
-    });
+    set({ ...templateToState(t), viewportResetCount: get().viewportResetCount + 1 });
   },
 
   // ── Preset ────────────────────────────────────────────────────────────────
@@ -496,6 +511,11 @@ export const useStore = create<StoreState>()((set, get) => ({
 
 // ── localStorage init ───────────────────────────────────────────────────────
 // Runs once after store creation. Safe to skip in test environments.
+try {
+  const theme = localStorage.getItem(UI_THEME_STORAGE_KEY);
+  if (theme === 'light' || theme === 'dark') useStore.setState({ uiTheme: theme as UiTheme });
+} catch {}
+
 try {
   const raw = localStorage.getItem('gridmotion-presets');
   if (raw) {

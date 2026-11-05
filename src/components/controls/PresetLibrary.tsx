@@ -1,57 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../../store';
 import type { Preset } from '../../store/slices/preset';
-import { generateGrid } from '../../core/grid';
-import { computeField } from '../../core/field';
-import { renderToCanvas, type ExportConfig } from '../../renderers/export/ExportRenderer';
-
-// ── Thumbnail capture ────────────────────────────────────────────────────────
-
-function captureThumbnail(): string | undefined {
-  try {
-    const s = useStore.getState();
-    const cells = generateGrid(s.rows, s.cols, 1);
-    const fieldValues = computeField(cells, {
-      fieldType: s.fieldType,
-      origin: s.origin,
-      modifiers: s.modifiers,
-      flowNoise: s.flowNoiseConfig,
-      attractors: s.attractors,
-    });
-    const cfg: ExportConfig = {
-      cells,
-      activeCells: s.activeCells,
-      rows: s.rows,
-      cols: s.cols,
-      cellSize: s.cellSize,
-      rowGap: s.rowGap,
-      colGap: s.colGap,
-      markType: s.markType,
-      rotation: s.rotation,
-      opacity: s.opacity,
-      markOptions: s.markOptions,
-      sizeMode: s.sizeMode,
-      sizeConfig: s.sizeConfig,
-      dashLengthMode: s.dashLengthMode,
-      dashLengthConfig: s.dashLengthConfig,
-      dashThicknessMode: s.dashThicknessMode,
-      dashThicknessConfig: s.dashThicknessConfig,
-      markGeometryConfig: s.geometryByType[s.markType]!,
-      fieldValues,
-      fieldType: s.fieldType,
-      backgroundColor: s.backgroundColor,
-      colorMode: s.mappingMode,
-      primaryColor: s.primaryColor,
-      gradient: s.gradient,
-      paletteStops: s.paletteStops,
-      backgroundMode: 'solid',
-    };
-    const canvas = renderToCanvas(cfg, 200, 200, 1);
-    return canvas.toDataURL('image/jpeg', 0.7);
-  } catch {
-    return undefined;
-  }
-}
+import { captureThumbnail, exportPresetJson } from '../export/thumbnail';
 
 // ── Thumbnail placeholder ────────────────────────────────────────────────────
 
@@ -76,20 +26,6 @@ function ThumbnailCell({ preset }: { preset: Preset }) {
       {initials || '?'}
     </div>
   );
-}
-
-// ── JSON export helper ───────────────────────────────────────────────────────
-
-function exportPresetJson(preset: Preset) {
-  const blob = new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `gridmotion-${preset.name.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${preset.createdAt}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
