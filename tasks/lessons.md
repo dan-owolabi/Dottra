@@ -113,3 +113,37 @@ When accessing a `Record<Enum, Value>` with a key that is a member of the enum, 
 ### "Make it prominent" isn't a reason to break the design system
 **What happened:** Asked to make the Motion Play button prominent, I turned it into the black primary button. In the sidebar it looked out of place, and the user said it broke the design system. What they wanted was a placement change: Play first, then Type.
 **Rule:** In the v2 sidebar, make something prominent through order and position, never by switching a control to a heavier fill or colour that no neighbouring row uses. When "prominent" is ambiguous, suggest moving it first.
+
+### Git operations can break the running dev server's CSS
+**What happened:** To merge `v2-redesign` into master I ran `git switch master` and then a fast-forward merge. The switch briefly reset the working tree to the old master, which had no `src/v2` and no `tokens.css`. Vite and Tailwind rebuilt `index.css` while those files were missing and never rebuilt after they returned. The app rendered almost unstyled until the CSS was rebuilt, and the user saw it broken.
+**Rule:**
+- With a dev server running, move a branch pointer without touching the working tree: `git fetch . v2-redesign:master`, or `git branch -f master <branch>` and then a switch that changes no files.
+- After any git operation that rewrites files, check `/` and `/v2` in the browser before reporting done. If styles look wrong, touch `src/index.css` to force a Tailwind rebuild.
+
+### An icon audit means fixing what the audit flags, not redoing the set
+**What happened:** The user asked for an icon audit (duplicates, icons I'd added) and to "replace with icons from" four sets. I replaced every v2 icon, including the user's own Figma icons that had nothing wrong with them. They asked for a revert: keep their icons and replace only the duplicates, with icons that look like theirs.
+**Rule:**
+- Change only the icons the audit found a problem with (same drawing under two names, or one icon reused for unrelated controls). Leave every other icon as it is.
+- When two controls share an icon, keep the original on the control it was designed for and give the other one a new icon.
+- Before picking replacements, find which set the existing icons come from (v2's are MingCute filled) and pick from that set at the same weight.
+- Icon set preference (user, 5 Nov 2026): for any new v2 icon, use Solar Bold first and MingCute filled only where Solar has no match. Keep the user's originals where they asked for them (Mode, Curve, Animation).
+
+### QA in the browser pane: check the test before blaming the app
+**What happened:** During the 5 Nov 2026 audit, several "control does nothing" results were really mistakes in my test, not the app:
+- I hashed the WebGL canvas, which has no 2D context.
+- The browser pane was hidden, which throttles rAF, so redraws and opacity checks lagged.
+- I typed decimals by appending characters to a number input, which empties it at "7.".
+
+The real bugs, sliders with no `step` and inputs that clamp mid-typing, only showed up once I tested the way a person would: dragging the range and typing one character at a time.
+**Rule:**
+- Before reporting a control as dead, confirm by setting the store directly and waiting longer. If the store change shows up and the UI change doesn't, the bug is in the wiring.
+- Sample the 2D canvas, not the WebGL one. When the pane is hidden, wait at least 500ms per check and don't trust screenshots.
+- For every slider, check the range input's `step` against the value range. A 0–1 slider with the default step of 1 can only produce 0 or 1.
+- Number inputs must update live only for in-range values, then clamp and snap on commit. Clamping while typing rewrites the box under the cursor.
+
+### A reference app sets the layout; GridMotion's design system sets the look
+**What happened:** Rebuilding the account menu from Orelin screenshots, I added new gradient tokens so the avatar would look like Orelin's. The user reminded me to use the GridMotion design system.
+**Rule:**
+- From a reference (Orelin and others), take only structure and behaviour: what's in the menu, its order, where it opens, dividers between groups.
+- Build the visuals entirely from existing GridMotion tokens and components: the `ds-*` colours, type, radii, `PopoverPanel`, `Divider`, the dropdown row style.
+- Never add tokens or colours just to match a reference. If no existing token fits, ask before extending the design system.

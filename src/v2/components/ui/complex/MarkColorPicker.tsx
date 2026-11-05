@@ -60,7 +60,7 @@ function ColorRow({ label, color, selected, onSelect, onRemove }: { label: strin
         <span className="text-ds-value text-ds-popover-fg uppercase">{color.replace('#', '')}</span>
       </button>
       {onRemove && (
-        <button type="button" aria-label={`Remove ${label}`} onClick={onRemove} className="w-[26px] h-[26px] mr-[2px] flex items-center justify-center rounded-ds-chip text-ds-popover-fg-muted hover:text-ds-popover-fg hover:bg-ds-popover-control">
+        <button type="button" aria-label={`Remove ${label}`} data-tooltip="Remove" onClick={onRemove} className="w-[26px] h-[26px] mr-[2px] flex items-center justify-center rounded-ds-chip text-ds-popover-fg-muted hover:text-ds-popover-fg hover:bg-ds-popover-control">
           <Minus className="w-[12px] h-[12px]" strokeWidth={1.5} />
         </button>
       )}
@@ -144,7 +144,7 @@ export function MarkColorPicker({ mode, onMode, solid, onSolid, gradient, onGrad
                   />
                 ))}
               </div>
-              <button type="button" aria-label="Swap colours" title="Swap" onClick={() => onGradient(gradient[1], gradient[0])} className={ICON_BUTTON}>
+              <button type="button" aria-label="Swap colours" data-tooltip="Swap colours" onClick={() => onGradient(gradient[1], gradient[0])} className={ICON_BUTTON}>
                 <ArrowLeftRight className="w-[14px] h-[14px]" strokeWidth={1.5} />
               </button>
             </div>
@@ -164,6 +164,7 @@ export function MarkColorPicker({ mode, onMode, solid, onSolid, gradient, onGrad
               <button
                 type="button"
                 aria-label="Add step"
+                data-tooltip="Add step"
                 disabled={palette.length >= MAX_STEPS}
                 onClick={() => { onPalette([...palette, palette[palette.length - 1] ?? '#ffffff']); setStep(palette.length); }}
                 className={cn(ICON_BUTTON, "disabled:opacity-40 disabled:pointer-events-none")}

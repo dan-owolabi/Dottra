@@ -6,6 +6,8 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   isActive?: boolean;
+  /** Hover/focus tooltip. Defaults to the aria-label; false turns it off */
+  tooltip?: string | false;
 }
 
 export function IconButton({ 
@@ -13,12 +15,14 @@ export function IconButton({
   variant = 'secondary', 
   size = 'md', 
   isActive = false,
+  tooltip,
   className,
   ...props 
 }: IconButtonProps) {
   return (
     <button
       type="button"
+      data-tooltip={tooltip === false ? undefined : (tooltip ?? props['aria-label'])}
       className={cn(
         "flex items-center justify-center rounded-ds-control transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0",
         {

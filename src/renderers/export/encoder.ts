@@ -78,11 +78,29 @@ async function encodeMp4(
 
   const ffmpeg = new FFmpeg();
 
-  const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
-  await ffmpeg.load({
-    coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-    wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-  });
+  // ESM build: ffmpeg's worker is a module worker (dev and production builds alike), where
+  // importScripts is unavailable and the core is loaded with import(), which needs a
+  // default export. The UMD build has none ("failed to import ffmpeg-core.js").
+  const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
+  // Download first (can be slow, ~30 MB), then start. If ffmpeg's worker can't start,
+  // load() never settles, which left the export at "Encoding 0%" with no error, so the
+  // start itself gets a deadline.
+  const coreURL = await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript');
+  const wasmURL = await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      ffmpeg.load({ coreURL, wasmURL }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('ffmpeg.wasm did not start within 30s')), 30_000);
+      }),
+    ]);
+  } catch (e) {
+    ffmpeg.terminate();
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 
   ffmpeg.on('progress', ({ progress }: { progress: number }) => {
     onProgress(0.6 + Math.min(progress, 1) * 0.35);

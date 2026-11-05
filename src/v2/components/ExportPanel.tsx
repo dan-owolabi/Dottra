@@ -4,7 +4,7 @@ import { Field } from './ui/layout/Field';
 import { FieldGroup } from './ui/layout/FieldGroup';
 import { SegmentedControl } from './ui/primitives/SegmentedControl';
 import { NumberInput } from './ui/primitives/NumberInput';
-import { IconExportAction, IconExportType, IconExportFormat, IconExportBackground, IconExportScale, IconExportDuration } from './icons';
+import { IconExportAction, IconExportType, IconExportFormat, IconExportScale, IconExportDuration, IconColorBg, IconFps, IconSize, IconVideoWidth } from './icons';
 import { useStore } from '../../store';
 import { renderToCanvas } from '../../renderers/export/ExportRenderer';
 import { exportToSvg } from '../../renderers/export/SvgExporter';
@@ -217,7 +217,7 @@ export function ExportPanel({ onClose }: ExportPanelProps) {
               ]} />
             </Field>
 
-            <Field label="Background" icon={<IconExportBackground className={ICON} />} theme="dark">
+            <Field label="Background" icon={<IconColorBg className={ICON} />} theme="dark">
               <SegmentedControl className="w-full" theme="dark" value={background} onChange={setBackground} options={[
                 { label: 'Solid', value: 'Solid' },
                 { label: 'Transparent', value: 'Transparent' },
@@ -225,13 +225,14 @@ export function ExportPanel({ onClose }: ExportPanelProps) {
             </Field>
 
             {isImage && (
-              <Field label="Size" icon={<IconExportScale className={ICON} />} theme="dark">
+              <Field label="Size" icon={<IconSize className={ICON} />} theme="dark">
                 <FieldGroup>
-                  <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Width" value={width} onChange={changeWidth} suffix="W" />
-                  <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Height" value={height} onChange={changeHeight} suffix="H" />
+                  <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Width" min={1} max={MAX_PX} step={1} value={width} onChange={changeWidth} suffix="W" />
+                  <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Height" min={1} max={MAX_PX} step={1} value={height} onChange={changeHeight} suffix="H" />
                   <button
                     type="button"
                     aria-label={locked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
+                    data-tooltip={locked ? 'Unlock aspect ratio' : 'Lock aspect ratio'}
                     aria-pressed={locked}
                     onClick={toggleLock}
                     className={cn(
@@ -257,10 +258,10 @@ export function ExportPanel({ onClose }: ExportPanelProps) {
 
             {isReact && (
               <>
-                <Field label="Size" icon={<IconExportScale className={ICON} />} theme="dark">
+                <Field label="Size" icon={<IconSize className={ICON} />} theme="dark">
                   <FieldGroup>
-                    <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Component width" value={reactWidth} onChange={(v) => setReactWidth(clampPx(v))} suffix="W" />
-                    <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Component height" value={reactHeight} onChange={(v) => setReactHeight(clampPx(v))} suffix="H" />
+                    <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Component width" min={1} max={MAX_PX} step={1} value={reactWidth} onChange={(v) => setReactWidth(clampPx(v))} suffix="W" />
+                    <NumberInput className="flex-1 min-w-0" theme="dark" aria-label="Component height" min={1} max={MAX_PX} step={1} value={reactHeight} onChange={(v) => setReactHeight(clampPx(v))} suffix="H" />
                   </FieldGroup>
                 </Field>
                 <Field label="Animation" icon={<IconExportDuration className={ICON} />} theme="dark">
@@ -287,10 +288,10 @@ export function ExportPanel({ onClose }: ExportPanelProps) {
             </Field>
 
             <Field label="Duration" icon={<IconExportDuration className={ICON} />} theme="dark">
-              <NumberInput value={duration} onChange={(v) => setDuration(Math.max(1, Math.min(60, v)))} min={1} max={60} suffix="sec" className="w-full text-center pr-[12px]" theme="dark" />
+              <NumberInput aria-label="Video duration" value={duration} onChange={(v) => setDuration(Math.max(1, Math.min(60, v)))} min={1} max={60} step={1} suffix="sec" className="w-full text-center pr-[12px]" theme="dark" />
             </Field>
 
-            <Field label="FPS" icon={<IconExportBackground className={ICON} />} theme="dark">
+            <Field label="FPS" icon={<IconFps className={ICON} />} theme="dark">
               <SegmentedControl className="w-full" theme="dark" value={fps} onChange={setFps} options={[
                 { label: '24', value: '24' },
                 { label: '30', value: '30' },
@@ -298,8 +299,8 @@ export function ExportPanel({ onClose }: ExportPanelProps) {
               ]} />
             </Field>
 
-            <Field label="Width" icon={<IconExportScale className={ICON} />} theme="dark">
-              <NumberInput className="w-full" theme="dark" aria-label="Video width" value={animWidth} onChange={(v) => setAnimWidth(clampPx(v))} suffix="px" />
+            <Field label="Width" icon={<IconVideoWidth className={ICON} />} theme="dark">
+              <NumberInput className="w-full" theme="dark" aria-label="Video width" min={1} max={MAX_PX} step={1} value={animWidth} onChange={(v) => setAnimWidth(clampPx(v))} suffix="px" />
             </Field>
 
             {/* The video renderer supports 1x and 2x */}

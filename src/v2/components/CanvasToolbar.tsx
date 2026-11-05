@@ -9,6 +9,8 @@ import { Divider } from './ui/primitives/Divider';
 
 const ICON = "w-[14px] h-[14px]";
 const ZOOM_STEP = 1.25;
+const SLIDER_W = 112; // the zoom field's open width (w-[112px] below)
+const EDGE = 16;      // keep the bar this far inside the canvas, as it sits 16px from the bottom
 
 /** Floating bar at the bottom of the v2 canvas, built from the sidebar's own controls. */
 export function CanvasToolbar({ vp }: { vp: CanvasViewportControls }) {
@@ -73,6 +75,17 @@ export function CanvasToolbar({ vp }: { vp: CanvasViewportControls }) {
 function ZoomGroup({ vp }: { vp: CanvasViewportControls }) {
   const [open, setOpen] = useState(false);
   const state = useRef({ inside: false, dragging: false, focused: false });
+  const group = useRef<HTMLDivElement>(null);
+
+  // Opening widens the bar by the slider. On a narrow canvas (about 1024px windows) that
+  // pushes it past the canvas edge, so stay closed there: the value is still typeable.
+  const openIfRoom = () => {
+    const bar = group.current?.closest<HTMLElement>('[role=toolbar]');
+    const field = group.current?.querySelector<HTMLElement>('[data-zoom-field]');
+    const canvas = bar?.parentElement?.offsetParent as HTMLElement | null | undefined;
+    if (bar && field && canvas && bar.offsetWidth + SLIDER_W - field.offsetWidth > canvas.clientWidth - EDGE * 2) return;
+    setOpen(true);
+  };
 
   const settle = () => {
     const z = state.current;
@@ -81,6 +94,7 @@ function ZoomGroup({ vp }: { vp: CanvasViewportControls }) {
 
   return (
     <div
+      ref={group}
       data-flip-skip
       className="flex items-center gap-[4px]"
       onPointerEnter={() => { state.current.inside = true; }}
@@ -89,7 +103,7 @@ function ZoomGroup({ vp }: { vp: CanvasViewportControls }) {
         // Keyboard focus, or the number input (typing a zoom): open
         if (e.target.matches(':focus-visible') && e.target.closest('[data-zoom-field]')) {
           state.current.focused = true;
-          setOpen(true);
+          openIfRoom();
         }
       }}
       onBlur={(e) => {
@@ -103,10 +117,10 @@ function ZoomGroup({ vp }: { vp: CanvasViewportControls }) {
       <div
         data-flip-skip
         data-zoom-field
-        onPointerEnter={() => setOpen(true)}
+        onPointerEnter={openIfRoom}
         onPointerDown={() => {
           state.current.dragging = true;
-          setOpen(true);
+          openIfRoom();
           window.addEventListener('pointerup', () => { state.current.dragging = false; settle(); }, { once: true });
         }}
       >

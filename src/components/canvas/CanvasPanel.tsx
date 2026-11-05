@@ -42,6 +42,8 @@ interface CanvasPanelProps {
   variant?: 'v1' | 'v2';
   /** Rendered bottom-centre over the canvas (v2's floating toolbar) */
   toolbar?: (vp: CanvasViewportControls) => ReactNode;
+  /** View only (v2's share preview): no cell editing, origin or connection clicks */
+  readOnly?: boolean;
 }
 
 // Shortcuts must not swallow keys typed into form fields (e.g. Space in a preset name)
@@ -50,7 +52,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
 }
 
-export function CanvasPanel({ variant = 'v1', toolbar }: CanvasPanelProps = {}) {
+export function CanvasPanel({ variant = 'v1', toolbar, readOnly = false }: CanvasPanelProps = {}) {
   const chrome = variant === 'v1';
   // Constant per mount; read inside the rAF loop
   const emptyCellStyleRef = useRef<EmptyCellStyle>(chrome ? 'outline' : 'dot');
@@ -704,7 +706,8 @@ export function CanvasPanel({ variant = 'v1', toolbar }: CanvasPanelProps = {}) 
       if (s.rendererMode === 'performance') {
         canvas.style.filter = 'none';
       } else {
-        canvas.style.filter = buildCanvasFilter(s.glowEnabled, s.glowStrength, s.blurAmount, s.primaryColor);
+        // v2 has no glow, so ignore glow carried in by presets or share links
+        canvas.style.filter = buildCanvasFilter(variant === 'v1' && s.glowEnabled, s.glowStrength, s.blurAmount, s.primaryColor);
       }
     }
 
@@ -717,7 +720,7 @@ export function CanvasPanel({ variant = 'v1', toolbar }: CanvasPanelProps = {}) 
       const key = `${state.glowEnabled}|${state.glowStrength}|${state.blurAmount}|${state.primaryColor}|${state.rendererMode}`;
       if (key !== prevKey) { prevKey = key; applyFilter(); }
     });
-  }, []);
+  }, [variant]);
 
   // ── rAF render loop ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -1463,11 +1466,11 @@ export function CanvasPanel({ variant = 'v1', toolbar }: CanvasPanelProps = {}) 
           visibility:hidden in Performance mode keeps events alive */}
       <canvas
         ref={canvasRef}
-        className={`absolute inset-0 w-full h-full touch-none ${cursorClass}${rendererMode === 'performance' ? ' invisible' : ''}`}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
+        className={`absolute inset-0 w-full h-full touch-none ${readOnly ? 'cursor-default' : cursorClass}${rendererMode === 'performance' ? ' invisible' : ''}`}
+        onPointerDown={readOnly ? undefined : onPointerDown}
+        onPointerMove={readOnly ? undefined : onPointerMove}
+        onPointerUp={readOnly ? undefined : onPointerUp}
+        onPointerCancel={readOnly ? undefined : onPointerCancel}
       />
       {isSettingOrigin && (
         <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[11px] uppercase tracking-widest pointer-events-none">

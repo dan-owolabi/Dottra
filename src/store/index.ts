@@ -2,12 +2,12 @@ import { create } from 'zustand';
 import { type GridSlice, gridDefaults, computeRendererMode, allActive } from './slices/grid';
 import { type MarksSlice, marksDefaults } from './slices/marks';
 import { type FieldSlice, fieldDefaults, FLOW_NOISE_DEFAULTS, NOISE_DEFAULTS } from './slices/field';
-import type { Attractor, FlowNoiseConfig, NoiseConfig } from './slices/field';
+import type { Attractor } from './slices/field';
 import { type MotionSlice, motionDefaults } from './slices/motion';
 import { type ColorSlice, colorDefaults } from './slices/color';
 import { type MaskSlice, maskDefaults } from './slices/mask';
 import { type TemplateSlice, type Template, templateDefaults, TEMPLATES } from './slices/template';
-import { type PresetSlice, type Preset, presetDefaults } from './slices/preset';
+import { type PresetSlice, type Preset, type PresetStorage, presetDefaults } from './slices/preset';
 import { type FormulaSlice, formulaDefaults } from './slices/formula';
 import { type GeometrySlice, geometryDefaults } from './slices/geometry';
 import { type RepeatSlice, repeatDefaults } from './slices/repeat';
@@ -17,6 +17,7 @@ import { type NetworkSlice, networkDefaults, canonicalEdge, parseCellId, MERGE_D
 import { type TextSlice, textDefaults } from './slices/text';
 import { type UiSlice, type UiTheme, uiDefaults, UI_THEME_STORAGE_KEY } from './slices/ui';
 import { rasteriseText } from '../core/text';
+import { captureDesign, designToState } from './design';
 
 export type StoreState =
   & GridSlice
@@ -99,6 +100,22 @@ export function templateToState(t: Template): Partial<StoreState> {
     activeTemplate: t.id,
   };
 }
+
+// ── Preset persistence ──────────────────────────────────────────────────────
+// Default: this browser's localStorage (v1 and local dev). v2 replaces it with the account's
+// cloud storage once signed in (setPresetStorage, src/v2/cloud/presets.ts).
+export const LOCAL_PRESETS_KEY = 'gridmotion-presets';
+
+const writeLocalPresets = () => {
+  try { localStorage.setItem(LOCAL_PRESETS_KEY, JSON.stringify(useStore.getState().presets)); } catch {}
+};
+
+export const localPresetStorage: PresetStorage = {
+  save: async () => { writeLocalPresets(); },
+  remove: async () => { writeLocalPresets(); },
+};
+
+let presetStorage: PresetStorage = localPresetStorage;
 
 export const useStore = create<StoreState>()((set, get) => ({
   // ── UI (v2 chrome) ────────────────────────────────────────────────────────
@@ -363,150 +380,43 @@ export const useStore = create<StoreState>()((set, get) => ({
       category: category.trim() || 'General',
       createdAt: Date.now(),
       thumbnail,
-      grid: { rows: s.rows, cols: s.cols, cellSize: s.cellSize, rowGap: s.rowGap, colGap: s.colGap },
-      marks: {
-        markType: s.markType,
-        rotation: s.rotation,
-        opacity: s.opacity,
-        markOptions: s.markOptions,
-        sizeMode: s.sizeMode,
-        sizeConfig: s.sizeConfig,
-        dashLengthMode: s.dashLengthMode,
-        dashLengthConfig: s.dashLengthConfig,
-        dashThicknessMode: s.dashThicknessMode,
-        dashThicknessConfig: s.dashThicknessConfig,
-      },
-      field: {
-        fieldType: s.fieldType,
-        origin: s.origin,
-        modifiers: s.modifiers,
-        flowNoise: s.flowNoiseConfig,
-        noiseConfig: s.noiseConfig,
-        attractors: s.attractors,
-      },
-      motion: {
-        animationType: s.animationType,
-        duration: s.duration,
-        delayStep: s.delayStep,
-        easing: s.easing,
-        amplitude: s.amplitude,
-        jitter: s.jitter,
-        isPlaying: s.isPlaying,
-      },
-      color: {
-        primaryColor: s.primaryColor,
-        backgroundColor: s.backgroundColor,
-        mappingMode: s.mappingMode,
-        gradient: s.gradient,
-        paletteStops: s.paletteStops,
-        glowEnabled: s.glowEnabled,
-        glowStrength: s.glowStrength,
-        blurAmount: s.blurAmount,
-      },
-      mask: { activeCells: Object.keys(s.activeCells).sort() },
-      geometry: { geometryByType: s.geometryByType },
-      repeat: s.repeatConfig,
-      transform: s.transformConfig,
-      cellColors: Object.keys(s.cellColors).length > 0 ? s.cellColors : undefined,
-      network: (s.connections.length > 0 || s.blobConfig.enabled || s.mergeConfig.enabled)
-        ? {
-            connections: s.connections,
-            style: s.connectionStyle,
-            blob:  s.blobConfig.enabled  ? s.blobConfig  : undefined,
-            merge: s.mergeConfig.enabled ? s.mergeConfig : undefined,
-          }
-        : undefined,
-      text: (s.maskConfig.text.trim() || s.overlayConfig.content.trim())
-        ? { mask: s.maskConfig, overlay: s.overlayConfig, mode: s.textMode }
-        : undefined,
+      ...captureDesign(s),
     };
-    const newPresets = [...s.presets, preset];
-    set({ presets: newPresets });
-    try { localStorage.setItem('gridmotion-presets', JSON.stringify(newPresets)); } catch {}
+    set({ presets: [...s.presets, preset], presetsError: null });
+    presetStorage.save(preset).then(
+      // Storage may issue its own id (the cloud does): swap it in
+      (stored) => {
+        if (stored) set({ presets: get().presets.map((p) => (p.id === preset.id ? stored : p)) });
+      },
+      () => set({ presets: get().presets.filter((p) => p.id !== preset.id), presetsError: 'Preset not saved' }),
+    );
   },
 
   loadPreset: (id) => {
     const preset = get().presets.find((p) => p.id === id);
     if (!preset) return;
-    // Rebuild activeCells map from sorted array — indexed loop, no allocation
-    const activeCells: Record<string, boolean> = {};
-    for (let i = 0; i < preset.mask.activeCells.length; i++) {
-      activeCells[preset.mask.activeCells[i] ?? ''] = true;
-    }
-    // FieldConfig from old presets may not have flowNoise/noiseConfig/attractors — safe cast
-    const pf = preset.field as { flowNoise?: FlowNoiseConfig; noiseConfig?: NoiseConfig; attractors?: Attractor[] };
-    set({
-      // Grid
-      rows: preset.grid.rows,
-      cols: preset.grid.cols,
-      cellSize: preset.grid.cellSize,
-      rowGap: preset.grid.rowGap ?? 0,
-      colGap: preset.grid.colGap ?? 0,
-      rendererMode: computeRendererMode(preset.grid.rows, preset.grid.cols),
-      activeCells,
-      // Marks
-      markType: preset.marks.markType,
-      rotation: preset.marks.rotation,
-      opacity: preset.marks.opacity,
-      markOptions: preset.marks.markOptions,
-      sizeMode: preset.marks.sizeMode,
-      sizeConfig: preset.marks.sizeConfig,
-      dashLengthMode: preset.marks.dashLengthMode,
-      dashLengthConfig: preset.marks.dashLengthConfig,
-      dashThicknessMode: preset.marks.dashThicknessMode,
-      dashThicknessConfig: preset.marks.dashThicknessConfig,
-      // Field
-      fieldType: preset.field.fieldType,
-      origin: preset.field.origin,
-      modifiers: preset.field.modifiers,
-      flowNoiseConfig: pf.flowNoise ?? { ...FLOW_NOISE_DEFAULTS },
-      noiseConfig: pf.noiseConfig ?? { ...NOISE_DEFAULTS },
-      attractors: pf.attractors ?? [],
-      setOriginMode: false,
-      movingAttractorId: null,
-      // Motion — full restore including isPlaying
-      animationType: preset.motion.animationType,
-      duration: preset.motion.duration,
-      delayStep: preset.motion.delayStep,
-      easing: preset.motion.easing,
-      amplitude: preset.motion.amplitude,
-      jitter: preset.motion.jitter,
-      isPlaying: preset.motion.isPlaying,
-      // Color
-      primaryColor: preset.color.primaryColor,
-      backgroundColor: preset.color.backgroundColor,
-      mappingMode: preset.color.mappingMode,
-      gradient: preset.color.gradient,
-      paletteStops: preset.color.paletteStops ?? colorDefaults.paletteStops,
-      glowEnabled: preset.color.glowEnabled ?? colorDefaults.glowEnabled,
-      glowStrength: preset.color.glowStrength ?? colorDefaults.glowStrength,
-      blurAmount: preset.color.blurAmount ?? colorDefaults.blurAmount,
-      // Mask
-      maskedCells: {},
-      // Geometry — backward compat: old presets without geometry field use defaults
-      geometryByType: (preset as { geometry?: { geometryByType?: typeof geometryDefaults } }).geometry?.geometryByType ?? { ...geometryDefaults },
-      // Repeat/Transform — backward compat: old presets without these fields use defaults
-      repeatConfig: preset.repeat ?? { ...repeatDefaults.repeatConfig },
-      transformConfig: preset.transform ?? { ...transformDefaults.transformConfig },
-      // Cell colors — backward compat: old presets have no overrides
-      cellColors: preset.cellColors ?? {},
-      // Network — backward compat: old presets have no connections
-      connections:     preset.network?.connections ?? [],
-      connectionStyle: preset.network?.style       ?? { ...networkDefaults.connectionStyle },
-      blobConfig:      preset.network?.blob         ?? { ...networkDefaults.blobConfig },
-      mergeConfig:     preset.network?.merge        ?? { ...MERGE_DEFAULTS },
-      // Text — backward compat: old presets have no text
-      textMode:      preset.text?.mode    ?? textDefaults.textMode,
-      maskConfig:    preset.text?.mask    ?? { ...textDefaults.maskConfig },
-      overlayConfig: preset.text?.overlay ?? { ...textDefaults.overlayConfig },
-    });
+    set(designToState(preset));
   },
 
   removePreset: (id) => {
-    const newPresets = get().presets.filter((p) => p.id !== id);
-    set({ presets: newPresets });
-    try { localStorage.setItem('gridmotion-presets', JSON.stringify(newPresets)); } catch {}
+    const removed = get().presets.find((p) => p.id === id);
+    if (!removed) return;
+    set({ presets: get().presets.filter((p) => p.id !== id), presetsError: null });
+    presetStorage.remove(id).catch(() => {
+      // Put it back where it was in time order
+      set({
+        presets: [...get().presets, removed].sort((a, b) => a.createdAt - b.createdAt),
+        presetsError: 'Preset not deleted',
+      });
+    });
   },
+
+  setPresets: (presets) => set({ presets }),
+  setPresetsStatus: ({ loading, error }) => set({
+    ...(loading !== undefined && { presetsLoading: loading }),
+    ...(error !== undefined && { presetsError: error }),
+  }),
+  setPresetStorage: (storage) => { presetStorage = storage; },
 }));
 
 // ── localStorage init ───────────────────────────────────────────────────────
@@ -517,7 +427,7 @@ try {
 } catch {}
 
 try {
-  const raw = localStorage.getItem('gridmotion-presets');
+  const raw = localStorage.getItem(LOCAL_PRESETS_KEY);
   if (raw) {
     const saved = JSON.parse(raw) as Preset[];
     if (Array.isArray(saved) && saved.length > 0) {

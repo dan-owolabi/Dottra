@@ -4587,3 +4587,75 @@ Plan: /Users/danny/.claude/plans/stateful-greeting-clock.md (approved 2026-11-05
   - PNG / SVG / CSS / React / GIF / WebM export.
   - Every Marks row per shape; Color modes and glow; Motion types and easings.
 - Not verified: MP4 export (needs ffmpeg.wasm download).
+
+---
+
+## Accounts on Cloudflare: Google sign-in, cloud presets, short share links (2026-11-05)
+
+Full plan: `~/.claude/plans/stateful-greeting-clock.md`. Decisions:
+- Sign-in is required; Google only this round. Email + password waits for a custom domain and Workers Paid (Email Sending).
+- Accounts get cloud presets and short share links. Signed-out share links show a public read-only preview.
+- Deploy to workers.dev on Workers Free. v2 is the app at `/`; v1 isn't deployed and stays in dev.
+
+- [x] 1. Worker skeleton: `@cloudflare/vite-plugin`, `wrangler.jsonc`, D1 migrations, `/api/health`
+- [x] 2. Better Auth (Google + dev-only test sign-in), AuthGate, SignInPage, AccountMenu
+- [x] 3. Preset API + cloud storage adapter, PresetsTab states, import from this browser
+- [x] 4. Share API, SharePopover short link, `/s/:id` public preview, `?s=` hand-off, CanvasPanel `readOnly`
+- [x] 5. Rate limits, size caps, account-deletion cleanup, `public/_headers`
+- [x] 6. Verify locally end to end (curl + browser with the test account)
+- [ ] 7. Deploy to workers.dev (after the user's wrangler login and Google OAuth client), production smoke test
+
+### Review (2026-11-05)
+- Verified locally (Vite + Worker + local D1), with the dev-only test account:
+  - Gate, test sign-in and sign-out.
+  - Presets: optimistic save with a server-issued id, persistence across reloads, two-step delete, import from this browser.
+  - Short share link, public preview (fits the design to the view), "Sign in to edit" leading to the editor with the design.
+  - Account deletion removes the user's presets, shares and sessions (checked in D1).
+  - PNG and MP4 export still work; v1 is still at `/` in dev.
+- API checks with curl:
+  - 401 when signed out, 404 for someone else's preset and for bad or missing share ids.
+  - 400 for invalid input, 400 `too_big` for a design over 512 KB.
+  - 429 after 30 writes a minute.
+- 413 for bodies over 600 KB can't be checked locally (the Vite proxy drops the early response): check it on the deployed Worker.
+- Open: step 7 (deploy) waits on the user's wrangler login, Google OAuth client and secrets.
+
+---
+
+## Projects: dashboard, autosaved editor, top bar (2026-11-05)
+
+Plan: `~/.claude/plans/stateful-greeting-clock.md`. Decisions:
+- Projects and presets both exist; projects autosave.
+- No folders this round.
+- The dashboard and the editor top bar were built together.
+- The avatar stays in the left column.
+- Visuals are GridMotion's design system only.
+
+- [x] 1. `src/store/design.ts`: `captureDesign` / `designToState` / `DESIGN_KEYS`, shared by presets and projects; `designCodec.ts`
+- [x] 2. Projects API (`worker/projects.ts`, migration 0003, `AUTOSAVE_LIMIT` 120 a minute, deletion cleanup)
+- [x] 3. Routes (`/projects`, `/p/:id`, `/new`), `ProjectEditor`, autosave (1 s idle, 5 s max, retries, thumbnails, keepalive on leave)
+- [x] 4. `TopBar`: wordmark, Projects, inline rename, save state, Share and Export moved from the Sidebar
+- [x] 5. Dashboard: `ThumbnailCard` grid, ⋯ menu (`MenuItem`) with Rename, Duplicate, Delete; empty, loading and error states
+- [x] 6. Share hand-off to `/new?s=`, README
+- [x] 7. Verified end to end in both themes
+
+### Review
+- **Verified in the browser** with the dev test accounts:
+  - Empty state, then New project, then the editor showing "Untitled project".
+  - Autosave goes Saving → Saved; the design survives a reload.
+  - Inline rename; an edit right before clicking Projects is saved with a fresh thumbnail.
+  - Card menu: duplicate, rename, two-click delete.
+  - Loading a preset autosaves into the project.
+  - With saves failing (offline), the bar shows "Not saved · Retry" and recovers.
+  - Share → "Open in editor" makes the viewer's own copy.
+  - Account deletion removes its projects (D1).
+  - Export and Share work from the top bar; light and dark themes; no console errors.
+- **API checks with curl:**
+  - 401 when signed out; 404 across accounts on every route; 400 for an empty PATCH.
+  - The list has no design data.
+  - 429 after 120 autosaves a minute.
+  - A thumbnail-only PATCH doesn't change "Edited".
+- **Found and fixed during verification:** a project you only open never got a thumbnail. The editor now sends one on opening, without counting as an edit.
+- **Open:**
+  - Deploy (waits on the user's Cloudflare login and Google OAuth client).
+  - The same project open in two tabs: the last save wins.
+  - Landing page (item 5).

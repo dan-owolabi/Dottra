@@ -1,0 +1,7 @@
+# Production response headers for the SPA's static assets (Cloudflare Workers static assets).
+# Matches server.headers in vite.config.ts, so video export behaves the same as in dev.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

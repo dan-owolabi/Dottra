@@ -93,13 +93,34 @@ export interface Preset {
 
 // ── Slice type and defaults ─────────────────────────────────────────────────
 
+/**
+ * Where presets persist. The default writes this browser's localStorage (v1, local dev).
+ * v2 swaps in the account's cloud storage after sign-in (src/v2/cloud/presets.ts).
+ */
+export interface PresetStorage {
+  /** Persist a new preset; may return the stored version (e.g. with a server-issued id) */
+  save: (preset: Preset) => Promise<Preset | void>;
+  remove: (id: string) => Promise<void>;
+}
+
 export interface PresetSlice {
   presets: Preset[];
+  /** The list is being fetched (cloud storage) */
+  presetsLoading: boolean;
+  /** Last save/delete/load failure, shown in the Presets tab; null when fine */
+  presetsError: string | null;
+  /** Saves are optimistic: the preset appears at once and is withdrawn if storage fails */
   savePreset: (name: string, category: string, thumbnail?: string) => void;
   loadPreset: (id: string) => void;
+  /** Optimistic too: restored if storage fails */
   removePreset: (id: string) => void;
+  setPresets: (presets: Preset[]) => void;
+  setPresetsStatus: (status: { loading?: boolean; error?: string | null }) => void;
+  setPresetStorage: (storage: PresetStorage) => void;
 }
 
 export const presetDefaults = {
   presets: [] as Preset[],
+  presetsLoading: false,
+  presetsError: null as string | null,
 };

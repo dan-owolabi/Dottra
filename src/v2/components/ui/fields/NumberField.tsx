@@ -13,7 +13,7 @@ interface NumberFieldProps extends Omit<NumberInputProps, 'className'> {
 export function NumberField({ label, icon, description, className, ...props }: NumberFieldProps) {
   return (
     <Field label={label} icon={icon} description={description} className={className}>
-      <NumberInput className="w-full" {...props} />
+      <NumberInput className="w-full" aria-label={label} {...props} />
     </Field>
   );
 }

@@ -39,6 +39,17 @@
   --ds-popover-fg-muted: #a3a3a3;
   --ds-popover-danger:   #ff6b4a;
 
+  /* Avatars: one gradient per person (top light, bottom deep), no initial.
+     Same in both themes; Avatar picks one from the user id. */
+  --ds-avatar-1-from: #36c2e8;  --ds-avatar-1-to: #2b5bd6;  /* sky */
+  --ds-avatar-2-from: #8f8cff;  --ds-avatar-2-to: #5b3fd9;  /* violet */
+  --ds-avatar-3-from: #ff7eb6;  --ds-avatar-3-to: #c8338a;  /* pink */
+  --ds-avatar-4-from: #ff8a73;  --ds-avatar-4-to: #d9373b;  /* coral */
+  --ds-avatar-5-from: #ffa938;  --ds-avatar-5-to: #c4470a;  /* amber */
+  --ds-avatar-6-from: #5fcf84;  --ds-avatar-6-to: #17834a;  /* green */
+  --ds-avatar-7-from: #43cdbf;  --ds-avatar-7-to: #0f7a80;  /* teal */
+  --ds-avatar-8-from: #8c97a8;  --ds-avatar-8-to: #475063;  /* slate */
+
   /* Elevation */
   --ds-shadow-segment:         0 1px 4px 0 rgba(203, 203, 203, 0.18);
   --ds-shadow-segment-inverse: 0 1px 4px 0 rgba(0, 0, 0, 0.5);
@@ -100,6 +111,22 @@
   --color-ds-popover-fg:       var(--ds-popover-fg);
   --color-ds-popover-fg-muted: var(--ds-popover-fg-muted);
   --color-ds-popover-danger:   var(--ds-popover-danger);
+  --color-ds-avatar-1-from: var(--ds-avatar-1-from);
+  --color-ds-avatar-1-to:   var(--ds-avatar-1-to);
+  --color-ds-avatar-2-from: var(--ds-avatar-2-from);
+  --color-ds-avatar-2-to:   var(--ds-avatar-2-to);
+  --color-ds-avatar-3-from: var(--ds-avatar-3-from);
+  --color-ds-avatar-3-to:   var(--ds-avatar-3-to);
+  --color-ds-avatar-4-from: var(--ds-avatar-4-from);
+  --color-ds-avatar-4-to:   var(--ds-avatar-4-to);
+  --color-ds-avatar-5-from: var(--ds-avatar-5-from);
+  --color-ds-avatar-5-to:   var(--ds-avatar-5-to);
+  --color-ds-avatar-6-from: var(--ds-avatar-6-from);
+  --color-ds-avatar-6-to:   var(--ds-avatar-6-to);
+  --color-ds-avatar-7-from: var(--ds-avatar-7-from);
+  --color-ds-avatar-7-to:   var(--ds-avatar-7-to);
+  --color-ds-avatar-8-from: var(--ds-avatar-8-from);
+  --color-ds-avatar-8-to:   var(--ds-avatar-8-to);
 
   /* Type scale (size + tracking; line-height inherits) */
   --text-ds-caption: 10px;    --text-ds-caption--letter-spacing: -0.1px;  --text-ds-caption--line-height: 1.25;

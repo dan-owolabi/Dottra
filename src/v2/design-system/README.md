@@ -19,6 +19,7 @@ Extracted from the v2 sidebar as built (Figma frames 814:692 and siblings). Ever
 6. **Accessibility:**
    - Clickable things are `<button type="button">`.
    - Icon-only controls get an `aria-label`; `SegmentedOption.ariaLabel` covers icon segments.
+   - Icon-only controls also show a tooltip. `IconButton` and icon `SegmentedControl` options add `data-tooltip` from their label; any other icon-only button sets `data-tooltip` itself. `TooltipLayer` (mounted once in `AppV2`) renders it.
    - Toggles are switches.
    - Hidden popovers are `inert`.
 
@@ -37,12 +38,17 @@ Extracted from the v2 sidebar as built (Figma frames 814:692 and siblings). Ever
 ## Components (`src/v2/components/ui/`)
 | Kind | Components |
 |---|---|
-| primitives | `Button` (accent/primary/secondary/ghost; sm/md/lg), `IconButton`, `Input`, `SearchInput` (Input + ⌘K), `TextArea`, `NumberInput`, `SliderInput`, `SegmentedControl`, `Toggle`, `ColorPicker`, `ListDropdown`, `Kbd`, `CopyButton`, `FileButton`, `Divider`, `Label` |
+| primitives | `Button` (accent/primary/secondary/ghost; sm/md/lg), `IconButton`, `Input`, `SearchInput` (Input + ⌘K), `TextArea`, `NumberInput`, `SliderInput`, `SegmentedControl`, `Toggle`, `ColorPicker`, `ListDropdown`, `Kbd`, `CopyButton`, `FileButton`, `Divider`, `Label`, `Avatar` (gradient circle, no initial; one of 8 `ds-avatar-*` gradients chosen by `seed` = user id; sm 30 / lg 40) |
 | layout | `SidebarSection`, `Field` (label column + control), `FieldGroup` |
 | fields | `*Field` wrappers used by `sidebar/FieldRenderer.tsx` schemas |
-| complex | `ChipGroup` (segment type; selected = `bg-ds-fg` fill), `ThumbnailCard` (control radius; hover = `bg-ds-control`, selected = `bg-ds-control-strong`), `PopoverPanel`, `Toolbar` (container only), `ColorPicker` popover (`SolidColorEditor`: SV square, hue, eyedropper, hex; `AnchoredPopover`), `MarkColorPicker` (Solid / Gradient / Palette), `MarkTypeDropdown`, `EasingDropdown`, `OriginPicker` |
+| complex | `ChipGroup` (segment type; selected = `bg-ds-fg` fill), `ThumbnailCard` (control radius; hover = `bg-ds-control`, selected = `bg-ds-control-strong`; `actionsOpen` keeps hover actions shown while their menu is open), `MenuItem` (a menu row on the inverse surface: icon + label, `tone="danger"`, `confirming` for two-click deletes; account and project card menus), `PopoverPanel` (`bodyClassName` for menus: width, no padding), `Toolbar` (container only), `ColorPicker` popover (`SolidColorEditor`: SV square, hue, eyedropper, hex; `AnchoredPopover`), `MarkColorPicker` (Solid / Gradient / Palette), `MarkTypeDropdown`, `EasingDropdown`, `OriginPicker`, `TooltipLayer` (the app's one tooltip, for `data-tooltip` elements) |
 | hooks | `usePopover()`: open/close state, close transition, outside-click and Escape |
 
 ## Icons
 - **Domain icons** (marks, field modes, sidebar rows) live in `components/icons/` as 13–14px SVGs that use `currentColor`.
 - **Generic glyphs** (copy, trash, zoom) come from `lucide-react` at 12–14px with `strokeWidth={1.5}` to match.
+
+## App shell
+- Editor (`AppV2`): `TopBar` above the three floating columns. All four are `bg-ds-surface rounded-ds-card`, 8px apart on `bg-ds-canvas`, with no shadow or border.
+- `TopBar`: wordmark · Projects · project name (click to rename with `Input`) on the left. The save state (caption), Share (secondary `Button`) and Export (accent `Button`) sit on the right. Their popovers drop below, right-aligned.
+- Dashboard (`/projects`): the same floating columns. The left column holds navigation and the account avatar at the bottom; the main card holds a `ThumbnailCard` grid, each card with a ⋯ menu built from `MenuItem`s.

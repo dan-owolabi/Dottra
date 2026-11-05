@@ -1,0 +1,17 @@
+# Local dev secrets for the Worker. Copy to .dev.vars (gitignored) and fill in.
+# Production uses `npx wrangler secret put <NAME>` instead. Never commit real values.
+
+ENVIRONMENT=development
+BETTER_AUTH_URL=http://localhost:5173
+
+# 32+ random bytes, e.g. `openssl rand -base64 32`
+BETTER_AUTH_SECRET=
+
+# Google Cloud Console > APIs & Services > Credentials > OAuth client (Web application)
+# Authorized redirect URI: http://localhost:5173/api/auth/callback/google
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# Local test account for POST /api/dev/test-sign-in (development only)
+DEV_TEST_EMAIL=test@gridmotion.test
+DEV_TEST_PASSWORD=

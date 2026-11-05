@@ -10,6 +10,7 @@ import { FieldGroup } from '../ui/layout/FieldGroup';
 import { ChipGroup } from '../ui/complex/ChipGroup';
 import { ThumbnailCard } from '../ui/complex/ThumbnailCard';
 import { cn } from '../../design-system/cn';
+import { importLocalPresets, readLocalPresets } from '../../cloud/presets';
 
 const ICON = "w-[12px] h-[12px]";
 
@@ -51,6 +52,8 @@ function SaveForm({ onDone }: { onDone: () => void }) {
 
 export function PresetsTab() {
   const presets = useStore((s) => s.presets);
+  const loading = useStore((s) => s.presetsLoading);
+  const error = useStore((s) => s.presetsError);
   const loadPreset = useStore((s) => s.loadPreset);
   const removePreset = useStore((s) => s.removePreset);
   const [saving, setSaving] = useState(false);
@@ -60,6 +63,23 @@ export function PresetsTab() {
   const confirmTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(confirmTimer.current), []);
+
+  // Presets saved in this browser before sign-in existed: offer to move them into the account
+  const [localCount, setLocalCount] = useState(() => readLocalPresets().length);
+  const [importing, setImporting] = useState(false);
+  const [importFailed, setImportFailed] = useState(false);
+  const runImport = async () => {
+    setImporting(true);
+    setImportFailed(false);
+    try {
+      await importLocalPresets();
+      setLocalCount(0);
+    } catch {
+      setImportFailed(true);
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const categories = useMemo(() => [...new Set(presets.map((p) => p.category))].sort(), [presets]);
   const visible = useMemo(
@@ -94,6 +114,19 @@ export function PresetsTab() {
       </div>
 
       {saving && <SaveForm onDone={() => setSaving(false)} />}
+
+      {localCount > 0 && (
+        <div className="flex items-center justify-between gap-[8px] rounded-ds-control bg-ds-control pl-[10px] pr-[4px] py-[4px]">
+          <p className="text-ds-value text-ds-fg-muted">{localCount} in this browser</p>
+          <Button size="sm" variant="primary" disabled={importing} onClick={runImport}>
+            {importing ? 'Importing' : 'Import'}
+          </Button>
+        </div>
+      )}
+
+      {(error || importFailed) && (
+        <p role="alert" className="text-ds-value text-ds-danger">{importFailed ? 'Import failed' : error}</p>
+      )}
 
       {categories.length > 1 && (
         <ChipGroup
@@ -136,7 +169,7 @@ export function PresetsTab() {
             ))}
           </div>
         ) : !saving && (
-          <p className="pt-[16px] text-center text-ds-field text-ds-fg-subtle">No presets</p>
+          <p className="pt-[16px] text-center text-ds-field text-ds-fg-subtle">{loading ? 'Loading' : 'No presets'}</p>
         )}
       </div>
     </div>

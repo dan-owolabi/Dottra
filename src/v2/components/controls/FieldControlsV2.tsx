@@ -1,8 +1,9 @@
+import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../../../store';
 import { SidebarSection } from '../ui/layout/SidebarSection';
 import { FieldRenderer } from '../sidebar/FieldRenderer';
 import type { FieldSchema } from '../sidebar/FieldRenderer';
-import { IconMode, IconFieldType, IconFieldDistance, IconFieldDirectional, IconFieldRadial, IconFieldNoise, IconDistanceHollow, IconDistanceSpread, IconDistanceFull, IconDirectionalRow, IconDirectionalColumn, IconDirectionalDiagonal, IconRadialRadius, IconRadialAngle, IconRadialEdge, IconNoiseFlow, IconNoiseWave, IconNoiseTurb } from '../icons';
+import { IconMode, IconFieldType, IconFieldDistance, IconFieldDirectional, IconFieldRadial, IconFieldNoise, IconDistanceHollow, IconDistanceSpread, IconDistanceFull, IconDirectionalRow, IconDirectionalColumn, IconDirectionalDiagonal, IconRadialRadius, IconRadialAngle, IconRadialEdge, IconNoiseFlow, IconNoiseWave, IconNoiseTurb, IconExportScale, IconDetail, IconIntensity, IconSpread, IconVariation, IconFrequency, IconDirection, IconOffset, IconDistortion, IconOrigin } from '../icons';
 import { OriginPicker } from '../ui/complex/OriginPicker';
 import type { FieldType } from '../../../core/field';
 
@@ -15,7 +16,12 @@ const getCategory = (type: FieldType) => {
 };
 
 export function FieldControlsV2() {
-  const store = useStore();
+  // Only what this section reads (OriginPicker subscribes to origin itself)
+  const store = useStore(useShallow((s) => ({
+    fieldType: s.fieldType, setFieldType: s.setFieldType,
+    flowNoiseConfig: s.flowNoiseConfig, setFlowNoiseConfig: s.setFlowNoiseConfig,
+    noiseConfig: s.noiseConfig, setNoiseConfig: s.setNoiseConfig,
+  })));
   const category = getCategory(store.fieldType);
 
   const schema: FieldSchema[] = [
@@ -32,10 +38,10 @@ export function FieldControlsV2() {
         else if (val === 'noise') s.setFieldType('flow-noise');
       },
       options: [
-        { value: 'distance', label: <IconFieldDistance className="w-[14px] h-[14px]" /> },
-        { value: 'directional', label: <IconFieldDirectional className="w-[14px] h-[14px]" /> },
-        { value: 'radial', label: <IconFieldRadial className="w-[14px] h-[14px]" /> },
-        { value: 'noise', label: <IconFieldNoise className="w-[14px] h-[14px]" /> }
+        { value: 'distance', ariaLabel: 'Distance', label: <IconFieldDistance className="w-[14px] h-[14px]" /> },
+        { value: 'directional', ariaLabel: 'Directional', label: <IconFieldDirectional className="w-[14px] h-[14px]" /> },
+        { value: 'radial', ariaLabel: 'Radial', label: <IconFieldRadial className="w-[14px] h-[14px]" /> },
+        { value: 'noise', ariaLabel: 'Noise', label: <IconFieldNoise className="w-[14px] h-[14px]" /> }
       ]
     }
   ];
@@ -103,25 +109,25 @@ export function FieldControlsV2() {
 
     if (store.fieldType === 'flow-noise') {
       schema.push(
-        { id: 'scale', type: 'slider', label: 'Scale', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0.1, max: 10, value: (s) => s.flowNoiseConfig.scale, onChange: (s) => (v) => s.setFlowNoiseConfig({ scale: v }) },
-        { id: 'octaves', type: 'slider', label: 'Detail', icon: <IconMode className="w-[14px] h-[14px]" />, min: 1, max: 8, value: (s) => s.flowNoiseConfig.octaves, onChange: (s) => (v) => s.setFlowNoiseConfig({ octaves: v }) },
-        { id: 'persistence', type: 'slider', label: 'Intensity', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 1, value: (s) => s.flowNoiseConfig.persistence, onChange: (s) => (v) => s.setFlowNoiseConfig({ persistence: v }) },
-        { id: 'lacunarity', type: 'slider', label: 'Spread', icon: <IconMode className="w-[14px] h-[14px]" />, min: 1, max: 5, value: (s) => s.flowNoiseConfig.lacunarity, onChange: (s) => (v) => s.setFlowNoiseConfig({ lacunarity: v }) },
-        { id: 'seed', type: 'slider', label: 'Variation', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 10, value: (s) => s.flowNoiseConfig.seed, onChange: (s) => (v) => s.setFlowNoiseConfig({ seed: v }) }
+        { id: 'scale', type: 'slider', label: 'Scale', icon: <IconExportScale className="w-[14px] h-[14px]" />, min: 0.1, max: 10, step: 0.1, value: (s) => s.flowNoiseConfig.scale, onChange: (s) => (v) => s.setFlowNoiseConfig({ scale: v }) },
+        { id: 'octaves', type: 'slider', label: 'Detail', icon: <IconDetail className="w-[14px] h-[14px]" />, min: 1, max: 8, step: 1, value: (s) => s.flowNoiseConfig.octaves, onChange: (s) => (v) => s.setFlowNoiseConfig({ octaves: v }) },
+        { id: 'persistence', type: 'slider', label: 'Intensity', icon: <IconIntensity className="w-[14px] h-[14px]" />, min: 0, max: 1, step: 0.05, value: (s) => s.flowNoiseConfig.persistence, onChange: (s) => (v) => s.setFlowNoiseConfig({ persistence: v }) },
+        { id: 'lacunarity', type: 'slider', label: 'Spread', icon: <IconSpread className="w-[14px] h-[14px]" />, min: 1, max: 5, step: 0.1, value: (s) => s.flowNoiseConfig.lacunarity, onChange: (s) => (v) => s.setFlowNoiseConfig({ lacunarity: v }) },
+        { id: 'seed', type: 'slider', label: 'Variation', icon: <IconVariation className="w-[14px] h-[14px]" />, min: 0, max: 10, step: 1, value: (s) => s.flowNoiseConfig.seed, onChange: (s) => (v) => s.setFlowNoiseConfig({ seed: v }) }
       );
     } else if (store.fieldType === 'wave-noise') {
       schema.push(
-        { id: 'scale', type: 'slider', label: 'Scale', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 1, value: (s) => s.noiseConfig.scale, onChange: (s) => (v) => s.setNoiseConfig({ scale: v }) },
-        { id: 'frequency', type: 'slider', label: 'Frequency', icon: <IconMode className="w-[14px] h-[14px]" />, min: 1, max: 20, value: (s) => s.noiseConfig.frequency, onChange: (s) => (v) => s.setNoiseConfig({ frequency: v }) },
-        { id: 'direction', type: 'slider', label: 'Direction', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 180, value: (s) => s.noiseConfig.direction, onChange: (s) => (v) => s.setNoiseConfig({ direction: v }) },
-        { id: 'phase', type: 'slider', label: 'Offset', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 1, value: (s) => s.noiseConfig.phase, onChange: (s) => (v) => s.setNoiseConfig({ phase: v }) }
+        { id: 'scale', type: 'slider', label: 'Scale', icon: <IconExportScale className="w-[14px] h-[14px]" />, min: 0, max: 1, step: 0.01, value: (s) => s.noiseConfig.scale, onChange: (s) => (v) => s.setNoiseConfig({ scale: v }) },
+        { id: 'frequency', type: 'slider', label: 'Frequency', icon: <IconFrequency className="w-[14px] h-[14px]" />, min: 1, max: 20, step: 0.5, value: (s) => s.noiseConfig.frequency, onChange: (s) => (v) => s.setNoiseConfig({ frequency: v }) },
+        { id: 'direction', type: 'slider', label: 'Direction', icon: <IconDirection className="w-[14px] h-[14px]" />, min: 0, max: 180, step: 1, value: (s) => s.noiseConfig.direction, onChange: (s) => (v) => s.setNoiseConfig({ direction: v }) },
+        { id: 'phase', type: 'slider', label: 'Offset', icon: <IconOffset className="w-[14px] h-[14px]" />, min: 0, max: 1, step: 0.01, value: (s) => s.noiseConfig.phase, onChange: (s) => (v) => s.setNoiseConfig({ phase: v }) }
       );
     } else if (store.fieldType === 'turbulence-noise') {
       schema.push(
-        { id: 'complexity', type: 'slider', label: 'Detail', icon: <IconMode className="w-[14px] h-[14px]" />, min: 1, max: 6, value: (s) => s.noiseConfig.complexity, onChange: (s) => (v) => s.setNoiseConfig({ complexity: v }) },
-        { id: 'intensity', type: 'slider', label: 'Strength', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 1, value: (s) => s.noiseConfig.intensity, onChange: (s) => (v) => s.setNoiseConfig({ intensity: v }) },
-        { id: 'swirl', type: 'slider', label: 'Distortion', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 1, value: (s) => s.noiseConfig.swirl, onChange: (s) => (v) => s.setNoiseConfig({ swirl: v }) },
-        { id: 'seed', type: 'slider', label: 'Variation', icon: <IconMode className="w-[14px] h-[14px]" />, min: 0, max: 10, value: (s) => s.noiseConfig.seed, onChange: (s) => (v) => s.setNoiseConfig({ seed: v }) }
+        { id: 'complexity', type: 'slider', label: 'Detail', icon: <IconDetail className="w-[14px] h-[14px]" />, min: 1, max: 6, step: 1, value: (s) => s.noiseConfig.complexity, onChange: (s) => (v) => s.setNoiseConfig({ complexity: v }) },
+        { id: 'intensity', type: 'slider', label: 'Strength', icon: <IconIntensity className="w-[14px] h-[14px]" />, min: 0, max: 1, step: 0.01, value: (s) => s.noiseConfig.intensity, onChange: (s) => (v) => s.setNoiseConfig({ intensity: v }) },
+        { id: 'swirl', type: 'slider', label: 'Distortion', icon: <IconDistortion className="w-[14px] h-[14px]" />, min: 0, max: 1, step: 0.01, value: (s) => s.noiseConfig.swirl, onChange: (s) => (v) => s.setNoiseConfig({ swirl: v }) },
+        { id: 'seed', type: 'slider', label: 'Variation', icon: <IconVariation className="w-[14px] h-[14px]" />, min: 0, max: 10, step: 1, value: (s) => s.noiseConfig.seed, onChange: (s) => (v) => s.setNoiseConfig({ seed: v }) }
       );
     }
   }
@@ -132,7 +138,7 @@ export function FieldControlsV2() {
       id: 'originWidget',
       type: 'custom',
       label: 'Origin',
-      icon: <IconMode className="w-[14px] h-[14px]" />,
+      icon: <IconOrigin className="w-[14px] h-[14px]" />,
       render: () => <OriginPicker />
     });
   }

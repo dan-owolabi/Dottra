@@ -1,4 +1,5 @@
 import { X, Activity, Radio, Waves, ScanLine, Sparkles, RotateCw, Play, Pause } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../../../store';
 import type { AnimationType } from '../../../core/motion';
 import { SidebarSection } from '../ui/layout/SidebarSection';
@@ -104,13 +105,29 @@ const MOTION_SCHEMA: FieldSchema[] = [
   }
 ];
 
-/** Always open: "None" is a type, so there's no section toggle hiding the controls. Play/Pause is the first row and also in the canvas toolbar. */
+// Playback and Type; everything after them only shapes an animation
+const SETTINGS_FROM = 2;
+
+/**
+ * Always open: "None" is a type, so there's no section toggle. With None the timing rows
+ * (Duration … Easing) do nothing, so only Playback and Type show. Play/Pause is the first
+ * row and also in the canvas toolbar.
+ */
 export function MotionControlsV2() {
-  const store = useStore();
+  const store = useStore(useShallow((s) => ({
+    isPlaying: s.isPlaying, setIsPlaying: s.setIsPlaying,
+    animationType: s.animationType, setAnimationType: s.setAnimationType,
+    duration: s.duration, setDuration: s.setDuration,
+    delayStep: s.delayStep, setDelayStep: s.setDelayStep,
+    amplitude: s.amplitude, setAmplitude: s.setAmplitude,
+    jitter: s.jitter, setJitter: s.setJitter,
+    easing: s.easing, setEasing: s.setEasing,
+  })));
+  const schema = store.animationType === 'none' ? MOTION_SCHEMA.slice(0, SETTINGS_FROM) : MOTION_SCHEMA;
 
   return (
     <SidebarSection title="Motion">
-      <FieldRenderer schema={MOTION_SCHEMA} store={store} />
+      <FieldRenderer schema={schema} store={store} />
     </SidebarSection>
   );
 }

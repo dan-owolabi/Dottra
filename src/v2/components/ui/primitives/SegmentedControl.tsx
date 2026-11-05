@@ -44,6 +44,7 @@ export function SegmentedControl<T extends string>({
             role="radio"
             aria-checked={isActive}
             aria-label={option.ariaLabel}
+            data-tooltip={option.ariaLabel}
             onClick={() => onChange(option.value)}
             className={cn(
               "flex flex-[1_0_0] items-center justify-center min-w-px overflow-clip px-[9px] py-[7px] relative rounded-ds-segment transition-[color,background-color,box-shadow] text-ds-ui whitespace-nowrap font-medium",

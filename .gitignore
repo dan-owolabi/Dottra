@@ -35,3 +35,9 @@ dist-ssr
 
 # Vite
 .vite/
+
+# Cloudflare: local Worker secrets and wrangler's local state (local D1 lives here)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/

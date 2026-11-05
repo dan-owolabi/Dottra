@@ -31,12 +31,20 @@ export function SliderInput({ value, min, max, step = 1, onChange, suffix, class
     setInputValue(value.toString());
   }, [value]);
 
+  // Typed values land on the same steps as dragging (e.g. whole numbers for Detail or Quantize)
+  const decimals = Math.max(...[step, min].map((n) => (String(n).split('.')[1] ?? '').length));
+  const snap = (v: number) => {
+    const clamped = Math.max(min, Math.min(max, v));
+    return Number((Math.round((clamped - min) / step) * step + min).toFixed(decimals));
+  };
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInputValue(e.target.value);
     const parsed = parseFloat(e.target.value);
-    if (!isNaN(parsed)) {
-      // Update slider visually as we type valid numbers
-      onChange(Math.max(min, Math.min(max, parsed)));
+    // Update the slider as you type, but only with in-range values: clamping mid-typing
+    // would rewrite the box under the cursor. Commit clamps and snaps.
+    if (!isNaN(parsed) && parsed >= min && parsed <= max) {
+      onChange(parsed);
     }
   };
 
@@ -46,7 +54,7 @@ export function SliderInput({ value, min, max, step = 1, onChange, suffix, class
       setInputValue(value.toString()); // Revert if empty/invalid
       return;
     }
-    parsed = Math.max(min, Math.min(max, parsed));
+    parsed = snap(parsed);
     onChange(parsed);
     setInputValue(parsed.toString());
   };
@@ -81,6 +89,7 @@ export function SliderInput({ value, min, max, step = 1, onChange, suffix, class
       step={step}
       value={value}
       onChange={(e) => onChange(parseFloat(e.target.value))}
+      aria-label={props['aria-label']}
       className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-10"
     />
   );

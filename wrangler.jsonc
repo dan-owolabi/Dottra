@@ -1,0 +1,44 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "grid-motion",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // The SPA is static assets; only /api/* runs the Worker. Unknown paths (/s/abc, deep links)
+  // fall back to index.html.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gridmotion",
+      // Set by `wrangler d1 create gridmotion` before the first deploy. Local dev uses its own
+      // SQLite under .wrangler/, never this database.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "ratelimits": [
+    // Per signed-in user: preset saves/deletes, share creation
+    { "name": "WRITE_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+    // Per client: public share reads
+    { "name": "READ_LIMIT", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } },
+    // Per signed-in user: project autosaves (debounced on the client, so ~1 a second at most)
+    { "name": "AUTOSAVE_LIMIT", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } }
+  ],
+
+  // Production values. Locally, .dev.vars overrides them (ENVIRONMENT=development, localhost URL).
+  // Secrets (BETTER_AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET) are set with
+  // `wrangler secret put`, never here.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "BETTER_AUTH_URL": "https://grid-motion.workers.dev"
+  },
+
+  "observability": { "enabled": true }
+}

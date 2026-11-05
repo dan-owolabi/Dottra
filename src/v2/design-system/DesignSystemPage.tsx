@@ -2,6 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Maximize, Minus, Plus, RotateCcw, Sun, Trash2, Download, Upload } from 'lucide-react';
 import { Button } from '../components/ui/primitives/Button';
 import { IconButton } from '../components/ui/primitives/IconButton';
+import { Avatar } from '../components/ui/primitives/Avatar';
+
+// One seed per avatar gradient, in token order (ds-avatar-1 … 8)
+const AVATAR_SAMPLES = ['Kai', 'Cy', 'Hal', 'Ada', 'Oz', 'Eve', 'Bo', 'Ezra'];
 import { Input } from '../components/ui/primitives/Input';
 import { TextArea } from '../components/ui/primitives/TextArea';
 import { SegmentedControl } from '../components/ui/primitives/SegmentedControl';
@@ -20,6 +24,7 @@ import { Divider } from '../components/ui/primitives/Divider';
 import { MarkColorPicker } from '../components/ui/complex/MarkColorPicker';
 import type { ColorMappingMode } from '../../store/slices/color';
 import { IconSize, IconOpacity } from '../components/icons';
+import { TooltipLayer } from '../components/ui/complex/Tooltip';
 
 // Living reference for the v2 design system. Route: /v2/design-system
 
@@ -71,6 +76,17 @@ function Gallery() {
           <IconButton variant="ghost" aria-label="Delete" icon={<Trash2 className="w-[14px] h-[14px]" strokeWidth={1.5} />} />
           <CopyButton getText={() => 'GridMotion'}>Copy</CopyButton>
           <FileButton accept="image/*" onFile={() => {}}>Choose image…</FileButton>
+        </div>
+      </Section>
+
+      <Section title="Avatar">
+        <div className="flex flex-col gap-[8px]">
+          <div className="flex items-center gap-[8px]">
+            {AVATAR_SAMPLES.map((n) => <Avatar key={n} size="lg" seed={n} />)}
+          </div>
+          <div className="flex items-center gap-[8px]">
+            {AVATAR_SAMPLES.map((n) => <Avatar key={n} seed={n} />)}
+          </div>
         </div>
       </Section>
 
@@ -214,6 +230,8 @@ export default function DesignSystemPage() {
           </header>
           <Tokens />
           <Gallery />
+          {/* Needs a .v2-root for its tokens; one layer serves both columns */}
+          {theme === 'light' && <TooltipLayer />}
         </div>
       ))}
     </div>

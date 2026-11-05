@@ -136,6 +136,7 @@ export function SolidColorEditor({ value, onChange }: { value: string; onChange:
           <button
             type="button"
             aria-label="Pick a colour from the screen"
+            data-tooltip="Pick from screen"
             onClick={async () => {
               try {
                 const { sRGBHex } = await new EyeDropperApi().open();

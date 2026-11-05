@@ -38,3 +38,11 @@ export function hsvToHex({ h, s, v }: Hsv): string {
   const to = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
   return `#${to(r)}${to(g)}${to(b)}`;
 }
+
+/** Blend two hex colours: t = 0 gives `a`, t = 1 gives `b` (per channel, sRGB) */
+export function mixHex(a: string, b: string, t: number): string {
+  const pa = normalizeHex(a) ?? '#000000', pb = normalizeHex(b) ?? '#000000';
+  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const to = (i: number) => Math.round(ch(pa, i) + (ch(pb, i) - ch(pa, i)) * t).toString(16).padStart(2, '0');
+  return `#${to(0)}${to(1)}${to(2)}`;
+}

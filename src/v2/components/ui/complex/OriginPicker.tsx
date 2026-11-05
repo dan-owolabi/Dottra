@@ -3,7 +3,7 @@ import { useStore } from '../../../../store';
 import { cn } from '../primitives/SegmentedControl';
 import { usePopover } from '../hooks/usePopover';
 import { Field } from '../layout/Field';
-import { IconMode } from '../../icons';
+import { IconOrigin } from '../../icons';
 
 const ActiveOriginShape = ({ x, y }: { x: number; y: number }) => {
   if (x === 0.5 && y === 0.5) {
@@ -39,6 +39,10 @@ export function OriginPicker() {
 
   const origin = useStore((s) => s.origin);
   const setOrigin = useStore((s) => s.setOrigin);
+  // Custom: the next click on the canvas sets the origin (CanvasPanel handles the click)
+  const picking = useStore((s) => s.setOriginMode);
+  const setPicking = useStore((s) => s.setSetOriginMode);
+  const pickPoint = (x: number, y: number) => { setOrigin({ x, y }); setPicking(false); };
   const points = [
     { x: 0, y: 0, label: 'Top Left' },
     { x: 0.5, y: 0, label: 'Top Center' },
@@ -52,10 +56,12 @@ export function OriginPicker() {
   ];
   const matchedPoint = points.find(p => p.x === origin.x && p.y === origin.y);
   const isCustom = !matchedPoint;
-  const currentPoint = matchedPoint ?? { x: origin.x, y: origin.y, label: 'Custom' };
+  const currentPoint = picking
+    ? { x: origin.x, y: origin.y, label: 'Click canvas' }
+    : matchedPoint ?? { x: origin.x, y: origin.y, label: 'Custom' };
 
   return (
-    <Field label="Origin" icon={<IconMode className="w-[14px] h-[14px]" />}>
+    <Field label="Origin" icon={<IconOrigin className="w-[14px] h-[14px]" />}>
       <div className="flex gap-[4px] items-start w-full">
         <div className="bg-ds-control h-[64px] rounded-ds-control shrink-0 w-[85px] relative">
           <div className="absolute top-[10px] left-[9px] flex flex-col justify-between w-[67px] h-[45px]">
@@ -68,8 +74,9 @@ export function OriginPicker() {
                       <button
                         type="button"
                         aria-label={`Origin ${points.find(p => p.x === x && p.y === y)?.label}`}
+                        data-tooltip={points.find(p => p.x === x && p.y === y)?.label}
                         aria-pressed={isActive}
-                        onClick={() => setOrigin({ x, y })}
+                        onClick={() => pickPoint(x, y)}
                         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[20px] h-[20px] flex items-center justify-center z-10"
                       >
                         {isActive ? (
@@ -114,7 +121,7 @@ export function OriginPicker() {
             )}
           >
             {[...points, { x: -1, y: -1, label: 'Custom' }].map((p, i) => {
-              const isActive = (p.label === 'Custom' && isCustom) || (!isCustom && p.x === origin.x && p.y === origin.y);
+              const isActive = p.label === 'Custom' ? (isCustom || picking) : (!picking && !isCustom && p.x === origin.x && p.y === origin.y);
               return (
                 <button
                   key={i}
@@ -122,9 +129,8 @@ export function OriginPicker() {
                   role="option"
                   aria-selected={isActive}
                   onClick={() => {
-                    if (p.label !== 'Custom') {
-                      setOrigin({ x: p.x, y: p.y });
-                    }
+                    if (p.label === 'Custom') setPicking(true);
+                    else pickPoint(p.x, p.y);
                     closeDropdown();
                   }}
                   className={cn(

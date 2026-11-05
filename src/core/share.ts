@@ -12,7 +12,10 @@ import type { AnimationType, EasingType } from './motion';
 import type { ColorMappingMode, GradientStop } from '../store/slices/color';
 import type { GeometryByType } from '../store/slices/geometry';
 
-export const SHARE_URL_MAX_CHARS = 2000;
+// 2000 was the old Internet Explorer limit, which even a default 20×20 design exceeded
+// (every active cell is listed). Browsers take far longer URLs; ~8 KB is the common
+// server request-line limit (nginx, Apache, Node), so stay under that.
+export const SHARE_URL_MAX_CHARS = 8000;
 
 // ── Payload schema ────────────────────────────────────────────────────────────
 

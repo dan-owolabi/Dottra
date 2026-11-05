@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../../../store';
 import type { MarkType } from '../../../core/marks';
 import type { CurveType, DashMappingConfig, DashMode } from '../../../core/size';
@@ -10,7 +11,7 @@ import { FieldGroup } from '../ui/layout/FieldGroup';
 import { SegmentedControl } from '../ui/primitives/SegmentedControl';
 import { SliderInput } from '../ui/primitives/Slider';
 import { Toggle } from '../ui/primitives/Toggle';
-import { IconMarks, IconMode, IconSize, IconOpacity, IconEasing, IconQuantize, IconRotation } from '../icons';
+import { IconMarks, IconMode, IconEasing, IconSize, IconOpacity, IconQuantize, IconRotation, IconModifierInvert, IconModifierClamp, IconGamma, IconLength, IconThickness, IconSizeMin, IconSizeMax, IconWidth, IconHeight, IconHead, IconTail, IconCaps, IconLineCap } from '../icons';
 
 // Row order follows the v2 Figma marks frames (Dot, Ellipse, Dash, Bar):
 // type, mode, size rows, shape rows, rotation, opacity, length/thickness, quantize, cap.
@@ -44,12 +45,13 @@ const geometryPercent = (key: GeometryKey, label: string, min: number, max: numb
 });
 
 const gammaRow = (id: string, value: (s: any) => number, onChange: (s: any) => (v: number) => void): FieldSchema => ({
-  id, type: 'slider', label: 'Gamma', icon: <IconEasing className={ICON} />,
+  id, type: 'slider', label: 'Gamma', icon: <IconGamma className={ICON} />,
   min: 0.1, max: 5, step: 0.1, value, onChange,
 });
 
 interface MappingRowProps {
   label: string;
+  icon: ReactNode;
   mode: DashMode;
   onMode: (m: DashMode) => void;
   fixed: number;
@@ -64,10 +66,10 @@ interface MappingRowProps {
 }
 
 /** Length / Thickness: a fixed value, or Min → Max mapped from the field (v1's DashMappingControls) */
-function MappingRow({ label, mode, onMode, fixed, onFixed, config, onConfig, min, max, step = 1, scale = 1 }: MappingRowProps) {
+function MappingRow({ label, icon, mode, onMode, fixed, onFixed, config, onConfig, min, max, step = 1, scale = 1 }: MappingRowProps) {
   const toUi = (v: number) => Math.round(v * scale * 100) / 100;
   return (
-    <Field label={label} icon={<IconOpacity className={ICON} />}>
+    <Field label={label} icon={icon}>
       <FieldGroup orientation="vertical">
         <SegmentedControl<DashMode> className="w-full" value={mode} onChange={onMode} options={[
           { label: 'Fixed', value: 'fixed' },
@@ -96,7 +98,7 @@ function MappingRow({ label, mode, onMode, fixed, onFixed, config, onConfig, min
 
 const getMarksSchema = (store: any): FieldSchema[] => {
   const markType: MarkType = store.markType;
-  const sizeMode: 'fixed' | 'field' | 'coverage' = store.sizeMode;
+  const sizeMode: 'fixed' | 'field' = store.sizeMode;
 
   const base: FieldSchema[] = [
     {
@@ -112,8 +114,7 @@ const getMarksSchema = (store: any): FieldSchema[] => {
       icon: <IconMode className={ICON} />,
       options: [
         { label: 'Fixed', value: 'fixed' },
-        { label: 'Field', value: 'field' },
-        { label: 'Coverage', value: 'coverage' }
+        { label: 'Field', value: 'field' }
       ],
       value: (s) => s.sizeMode,
       onChange: (s) => (val: any) => s.setSizeMode(val)
@@ -133,7 +134,7 @@ const getMarksSchema = (store: any): FieldSchema[] => {
         onChange: (s) => (val: number) => s.setSizeConfig({ fixedSize: val / 100 })
       }
     ]
-    : sizeMode === 'field' ? [
+    : [
       {
         id: 'curve',
         type: 'segmented',
@@ -150,7 +151,7 @@ const getMarksSchema = (store: any): FieldSchema[] => {
         id: 'minSize',
         type: 'slider',
         label: 'Min size',
-        icon: <IconSize className={ICON} />,
+        icon: <IconSizeMin className={ICON} />,
         min: 0,
         max: 200,
         value: (s) => Math.round(s.sizeConfig.minSize * 100),
@@ -160,68 +161,32 @@ const getMarksSchema = (store: any): FieldSchema[] => {
         id: 'maxSize',
         type: 'slider',
         label: 'Max size',
-        icon: <IconSize className={ICON} />,
+        icon: <IconSizeMax className={ICON} />,
         min: 0,
         max: 200,
         value: (s) => Math.round(s.sizeConfig.maxSize * 100),
         onChange: (s) => (val: number) => s.setSizeConfig({ maxSize: val / 100 })
       }
-    ]
-    : [
-      {
-        id: 'coverageBaseSize',
-        type: 'slider',
-        label: 'Base size',
-        icon: <IconSize className={ICON} />,
-        min: 5,
-        max: 150,
-        value: (s) => Math.round(s.sizeConfig.coverageBaseSize * 100),
-        onChange: (s) => (val: number) => s.setSizeConfig({ coverageBaseSize: val / 100 })
-      },
-      gammaRow('coverageGamma', (s) => s.sizeConfig.coverageGamma, (s) => (v) => s.setSizeConfig({ coverageGamma: v })),
-      {
-        id: 'coverageThresholdToggle',
-        type: 'custom',
-        label: 'Threshold',
-        icon: <IconOpacity className={ICON} />,
-        render: ({ label, icon: rowIcon, store: s }) => (
-          <Field key="coverageThreshold" label={label} icon={rowIcon}>
-            <FieldGroup orientation="vertical">
-              <div className="flex w-full justify-end min-h-(--ds-control-h) items-center">
-                <Toggle
-                  aria-label="Coverage threshold"
-                  checked={s.sizeConfig.coverageThreshold !== null}
-                  onChange={(on: boolean) => s.setSizeConfig({ coverageThreshold: on ? 0.2 : null })}
-                />
-              </div>
-              {s.sizeConfig.coverageThreshold !== null && (
-                <SliderInput className="w-full" aria-label="Threshold value" value={s.sizeConfig.coverageThreshold} min={0} max={1} step={0.05}
-                  onChange={(v: number) => s.setSizeConfig({ coverageThreshold: v })} />
-              )}
-            </FieldGroup>
-          </Field>
-        )
-      }
     ];
 
   const shapeFields: FieldSchema[] =
     markType === 'ellipse' || markType === 'pixel' ? [
-      geometryPercent('width', 'Width', 10, 200, <IconSize className={ICON} />),
-      geometryPercent('height', 'Height', 10, 200, <IconSize className={ICON} />)
+      geometryPercent('width', 'Width', 10, 200, <IconWidth className={ICON} />),
+      geometryPercent('height', 'Height', 10, 200, <IconHeight className={ICON} />)
     ]
     : markType === 'bar' ? [
-      geometryPercent('height', 'Height', 5, 100, <IconSize className={ICON} />)
+      geometryPercent('height', 'Height', 5, 100, <IconHeight className={ICON} />)
     ]
     : markType === 'tapered-bar' ? [
-      geometryPercent('head_size', 'Head', 1, 100, <IconSize className={ICON} />),
-      geometryPercent('tail_size', 'Tail', 0, 100, <IconSize className={ICON} />)
+      geometryPercent('head_size', 'Head', 1, 100, <IconHead className={ICON} />),
+      geometryPercent('tail_size', 'Tail', 0, 100, <IconTail className={ICON} />)
     ]
     : markType === 'stem' ? [
       {
         id: 'stemCapMode',
         type: 'segmented',
         label: 'Caps',
-        icon: <IconMode className={ICON} />,
+        icon: <IconCaps className={ICON} />,
         options: [
           { label: 'Both', value: 'both' },
           { label: 'Top', value: 'top' },
@@ -231,9 +196,9 @@ const getMarksSchema = (store: any): FieldSchema[] => {
         value: (s) => s.geometryByType.stem.cap_mode ?? 'both',
         onChange: (s) => (val: any) => s.setGeometryForType('stem', { cap_mode: val })
       },
-      geometryPercent('thickness', 'Stem width', 2, 50, <IconSize className={ICON} />),
-      geometryPercent('head_size', 'Cap width', 10, 150, <IconSize className={ICON} />),
-      geometryPercent('tail_size', 'Cap height', 2, 50, <IconSize className={ICON} />)
+      geometryPercent('thickness', 'Stem width', 2, 50, <IconWidth className={ICON} />),
+      geometryPercent('head_size', 'Cap width', 10, 150, <IconWidth className={ICON} />),
+      geometryPercent('tail_size', 'Cap height', 2, 50, <IconHeight className={ICON} />)
     ]
     : [];
 
@@ -272,6 +237,7 @@ const getMarksSchema = (store: any): FieldSchema[] => {
         <MappingRow
           key="length"
           label="Length"
+          icon={<IconLength className={ICON} />}
           mode={s.dashLengthMode}
           onMode={s.setDashLengthMode}
           fixed={s.geometryByType[s.markType].length}
@@ -292,6 +258,7 @@ const getMarksSchema = (store: any): FieldSchema[] => {
         <MappingRow
           key="thickness"
           label="Thickness"
+          icon={<IconThickness className={ICON} />}
           mode={s.dashThicknessMode}
           onMode={s.setDashThicknessMode}
           fixed={s.geometryByType[s.markType].thickness}
@@ -306,7 +273,8 @@ const getMarksSchema = (store: any): FieldSchema[] => {
     }] : []),
   ];
 
-  const quantizeFields: FieldSchema[] = sizeMode === 'field' ? [
+  // Field modifiers: only meaningful when size follows the field
+  const modifierFields: FieldSchema[] = sizeMode === 'field' ? [
     {
       id: 'quantize',
       type: 'slider',
@@ -316,6 +284,42 @@ const getMarksSchema = (store: any): FieldSchema[] => {
       max: 20,
       value: (s) => s.modifiers.quantize,
       onChange: (s) => (val: number) => s.setModifiers({ quantize: val })
+    },
+    {
+      id: 'invert',
+      type: 'toggle',
+      label: 'Invert',
+      icon: <IconModifierInvert className={ICON} />,
+      value: (s) => s.modifiers.invert,
+      onChange: (s) => (val: boolean) => s.setModifiers({ invert: val })
+    },
+    {
+      // Clamp keeps field values inside Min–Max and stretches that band to full range.
+      // Without the range it would clamp to 0–1, which changes nothing.
+      id: 'clamp',
+      type: 'custom',
+      label: 'Clamp',
+      icon: <IconModifierClamp className={ICON} />,
+      render: ({ label, icon: rowIcon, store: s }) => (
+        <Field key="clamp" label={label} icon={rowIcon}>
+          <FieldGroup orientation="vertical">
+            <div className="flex w-full justify-end min-h-(--ds-control-h) items-center">
+              <Toggle
+                aria-label="Clamp"
+                checked={s.modifiers.clampEnabled}
+                onChange={(on: boolean) => s.setModifiers({ clampEnabled: on })}
+              />
+            </div>
+            {s.modifiers.clampEnabled && (['clampMin', 'clampMax'] as const).map((k) => (
+              <div key={k} className="flex items-center gap-[6px] w-full">
+                <span className="text-ds-caption text-ds-fg-subtle w-[22px] shrink-0">{k === 'clampMin' ? 'Min' : 'Max'}</span>
+                <SliderInput className="flex-1" aria-label={`Clamp ${k === 'clampMin' ? 'minimum' : 'maximum'}`} value={s.modifiers[k]} min={0} max={1} step={0.01}
+                  onChange={(v: number) => s.setModifiers({ [k]: v })} />
+              </div>
+            ))}
+          </FieldGroup>
+        </Field>
+      )
     }
   ] : [];
 
@@ -324,7 +328,7 @@ const getMarksSchema = (store: any): FieldSchema[] => {
       id: 'cap',
       type: 'segmented',
       label: 'Cap',
-      icon: <IconMode className={ICON} />,
+      icon: <IconLineCap className={ICON} />,
       options: [
         { label: 'Round', value: 'round' },
         { label: 'Square', value: 'square' },
@@ -342,13 +346,37 @@ const getMarksSchema = (store: any): FieldSchema[] => {
     ...rotationFields,
     opacityField,
     ...lineFields,
-    ...quantizeFields,
+    ...modifierFields,
     ...capFields
   ];
 };
 
 export function MarksControlsV2() {
-  const store = useStore();
+  // Only what this section reads: a whole-store subscription re-rendered it on every edit anywhere
+  const store = useStore(useShallow((s) => ({
+    markType: s.markType, setMarkType: s.setMarkType,
+    sizeMode: s.sizeMode, setSizeMode: s.setSizeMode,
+    sizeConfig: s.sizeConfig, setSizeConfig: s.setSizeConfig,
+    geometryByType: s.geometryByType, setGeometryForType: s.setGeometryForType,
+    rotation: s.rotation, setRotation: s.setRotation,
+    opacity: s.opacity, setOpacity: s.setOpacity,
+    dashLengthMode: s.dashLengthMode, setDashLengthMode: s.setDashLengthMode,
+    dashLengthConfig: s.dashLengthConfig, setDashLengthConfig: s.setDashLengthConfig,
+    dashThicknessMode: s.dashThicknessMode, setDashThicknessMode: s.setDashThicknessMode,
+    dashThicknessConfig: s.dashThicknessConfig, setDashThicknessConfig: s.setDashThicknessConfig,
+    modifiers: s.modifiers, setModifiers: s.setModifiers,
+    markOptions: s.markOptions, setMarkOptions: s.setMarkOptions,
+  })));
+
+  // v2 has no mask or image to measure coverage from, and the renderer counts every cell as
+  // fully covered, so Coverage draws exactly like Fixed at its base size. A v1 preset or share
+  // link can still arrive in Coverage: switch it to Fixed at the same size (identical render).
+  const { sizeMode, sizeConfig, setSizeConfig, setSizeMode } = store;
+  useEffect(() => {
+    if (sizeMode !== 'coverage') return;
+    setSizeConfig({ fixedSize: sizeConfig.coverageBaseSize });
+    setSizeMode('fixed');
+  }, [sizeMode, sizeConfig.coverageBaseSize, setSizeConfig, setSizeMode]);
 
   return (
     <SidebarSection title="Marks">

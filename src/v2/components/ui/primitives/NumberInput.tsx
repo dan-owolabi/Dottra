@@ -7,9 +7,11 @@ export interface NumberInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
   suffix?: string;
   className?: string;
   theme?: 'light' | 'dark';
+  /** false: apply only on Enter or blur, for values that are costly to apply per keystroke */
+  live?: boolean;
 }
 
-export function NumberInput({ value, onChange, suffix, className, theme = 'light', ...props }: NumberInputProps) {
+export function NumberInput({ value, onChange, suffix, className, theme = 'light', min, max, step, live = true, ...props }: NumberInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [inputValue, setInputValue] = useState<string>(value.toString());
 
@@ -17,10 +19,19 @@ export function NumberInput({ value, onChange, suffix, className, theme = 'light
     setInputValue(value.toString());
   }, [value]);
 
+  const lo = Number(min ?? -Infinity), hi = Number(max ?? Infinity);
+  // On commit the box shows what was actually applied, not an out-of-range number the parent rejected
+  const clamp = (v: number) => {
+    const stepped = step ? Math.round(v / Number(step)) * Number(step) : v;
+    return Math.max(lo, Math.min(hi, stepped));
+  };
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInputValue(e.target.value);
     const parsed = parseFloat(e.target.value);
-    if (!isNaN(parsed)) {
+    // Live updates only for in-range values: clamping mid-typing would rewrite the box
+    // under the cursor (typing "15" into Rows would turn the "1" into "2")
+    if (live && !isNaN(parsed) && parsed >= lo && parsed <= hi) {
       onChange(parsed);
     }
   };
@@ -31,6 +42,7 @@ export function NumberInput({ value, onChange, suffix, className, theme = 'light
       setInputValue(value.toString()); // Revert if empty/invalid
       return;
     }
+    parsed = clamp(parsed);
     onChange(parsed);
     setInputValue(parsed.toString());
   };
@@ -52,6 +64,9 @@ export function NumberInput({ value, onChange, suffix, className, theme = 'light
         onChange={handleInputChange}
         onBlur={commitValue}
         onKeyDown={handleKeyDown}
+        min={min}
+        max={max}
+        step={step}
         {...props}
       />
       {suffix && (

@@ -3,9 +3,11 @@ import { SidebarSection } from '../ui/layout/SidebarSection';
 import { Field } from '../ui/layout/Field';
 import { ColorPicker } from '../ui/primitives/ColorPicker';
 import { SliderInput } from '../ui/primitives/Slider';
-import { Toggle } from '../ui/primitives/Toggle';
 import { MarkColorPicker } from '../ui/complex/MarkColorPicker';
-import { IconColorMark, IconColorBg, IconOpacity } from '../icons';
+import { mixHex } from '../ui/complex/colorMath';
+import { colorDefaults } from '../../../store/slices/color';
+import type { ColorMappingMode } from '../../../store/slices/color';
+import { IconColorMark, IconColorBg, IconBlur } from '../icons';
 
 const ICON = "w-[14px] h-[14px]";
 
@@ -20,10 +22,6 @@ export function ColorControlsV2() {
   const setGradient = useStore((s) => s.setGradient);
   const paletteStops = useStore((s) => s.paletteStops);
   const setPaletteStops = useStore((s) => s.setPaletteStops);
-  const glowEnabled = useStore((s) => s.glowEnabled);
-  const setGlowEnabled = useStore((s) => s.setGlowEnabled);
-  const glowStrength = useStore((s) => s.glowStrength);
-  const setGlowStrength = useStore((s) => s.setGlowStrength);
   const blurAmount = useStore((s) => s.blurAmount);
   const setBlurAmount = useStore((s) => s.setBlurAmount);
   const isPerf = useStore((s) => s.rendererMode === 'performance');
@@ -38,6 +36,18 @@ export function ColorControlsV2() {
     setGradient(next);
   };
 
+  // The store's starting gradient is black → white, unrelated to anything on screen. The first
+  // switch to Gradient starts from the current mark colour and fades it most of the way
+  // towards the background instead. A gradient you or a template set is left alone.
+  const changeMode = (mode: ColorMappingMode) => {
+    const untouched = gradient.length === colorDefaults.gradient.length
+      && gradient.every((g, i) => g.color.toLowerCase() === colorDefaults.gradient[i]!.color);
+    if (mode === 'field-gradient' && untouched) {
+      setGradientEnds(primaryColor, mixHex(primaryColor, backgroundColor, 0.7));
+    }
+    setMappingMode(mode);
+  };
+
   return (
     <SidebarSection title="Color">
       {/* Solid / Gradient / Palette is chosen inside the picker */}
@@ -45,7 +55,7 @@ export function ColorControlsV2() {
         <MarkColorPicker
           className="w-full"
           mode={mappingMode}
-          onMode={setMappingMode}
+          onMode={changeMode}
           solid={primaryColor}
           onSolid={setPrimaryColor}
           gradient={[gradientFrom, gradientTo]}
@@ -56,22 +66,12 @@ export function ColorControlsV2() {
       </Field>
 
       <Field label="Background" icon={<IconColorBg className={ICON} />}>
-        <ColorPicker className="w-full" color={backgroundColor} onChange={setBackgroundColor} />
+        <ColorPicker className="w-full" label="Background" color={backgroundColor} onChange={setBackgroundColor} />
       </Field>
 
-      {/* Effects are CSS filters on the canvas; Performance mode turns them off */}
+      {/* Blur is a CSS filter on the canvas; Performance mode turns it off. v2 has no glow */}
       <div className={isPerf ? "w-full flex flex-col gap-[8px] opacity-40 pointer-events-none" : "w-full flex flex-col gap-[8px]"} inert={isPerf}>
-        <Field label="Glow" icon={<IconOpacity className={ICON} />}>
-          <div className="flex w-full justify-end">
-            <Toggle aria-label="Glow" checked={glowEnabled} onChange={setGlowEnabled} />
-          </div>
-        </Field>
-        {glowEnabled && (
-          <Field label="Strength" icon={<IconOpacity className={ICON} />}>
-            <SliderInput className="w-full" aria-label="Glow strength" value={glowStrength} min={1} max={20} step={0.5} suffix="px" onChange={setGlowStrength} />
-          </Field>
-        )}
-        <Field label="Blur" icon={<IconOpacity className={ICON} />}>
+        <Field label="Blur" icon={<IconBlur className={ICON} />}>
           <SliderInput className="w-full" aria-label="Blur" value={blurAmount} min={0} max={10} step={0.5} suffix="px" onChange={setBlurAmount} />
         </Field>
       </div>

@@ -13,7 +13,7 @@ interface SliderFieldProps extends Omit<SliderInputProps, 'className'> {
 export function SliderField({ label, icon, description, className, ...props }: SliderFieldProps) {
   return (
     <Field label={label} icon={icon} description={description} className={className}>
-      <SliderInput className="w-full" {...props} />
+      <SliderInput className="w-full" aria-label={label} {...props} />
     </Field>
   );
 }

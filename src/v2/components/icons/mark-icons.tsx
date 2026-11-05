@@ -35,8 +35,9 @@ export const IconMarkBar = (props: React.SVGProps<SVGSVGElement>) => (
 );
 
 export const IconMarkTaper = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 11.2583 9.75" fill="none" xmlns="http://www.w3.org/2000/svg" width={13} height={13} {...props}>
-    <path id="Polygon 1" d="M5.62917 0L11.2583 9.75H0L5.62917 0Z" fill="currentColor"/>
+  <svg viewBox="0 0 13 10" fill="none" xmlns="http://www.w3.org/2000/svg" width={13} height={13} {...props}>
+    {/* Same grid and rounded ends as Bar, wide at the head and narrowing to the tail */}
+    <path d="M2 3.5L12.4 4.9A0.6 0.6 0 0 1 12.4 6.1L2 7.5A2 2 0 0 1 2 3.5Z" fill="currentColor"/>
   </svg>
 );
 
