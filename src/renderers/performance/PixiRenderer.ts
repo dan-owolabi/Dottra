@@ -4,11 +4,18 @@
  * IMPORTANT: This file uses pixi.js via a stored dynamic-import reference.
  * pixi.js is never imported at module level — it is lazy-loaded in init().
  *
- * PixiJS objects (sprites, textures) are pooled and never created per frame.
- * Only sprite.scale, sprite.rotation, sprite.alpha, sprite.tint, and
- * sprite.visible change per frame.
+ * Marks are pixi v8 `Particle`s in a single `ParticleContainer`. Particles are
+ * pooled and never created per frame. Only particle x/y, scaleX/scaleY,
+ * rotation and the packed `color` (tint + alpha) change per frame. Particles
+ * have no `visible` flag, so a hidden mark is written as `color = 0` (alpha 0).
  */
 
+// Type-only import — erased at build time, so pixi.js stays out of the main bundle.
+import type {
+  Particle as PixiParticle,
+  ParticleContainer as PixiParticleContainer,
+  Texture as PixiTexture,
+} from 'pixi.js';
 import type { Cell } from '../../core/grid';
 import { drawMark, type MarkType, type DashOptions, type MarkGeometry } from '../../core/marks';
 import {
@@ -45,6 +52,49 @@ const _instancePool: RepeatInstance[] = Array.from({ length: MAX_REPEAT }, () =>
   x: 0, y: 0, rotation: 0, scale: 1, opacity: 1,
   color: '#ffffff', length: 0.6, thickness: 2, colorOffset: 0,
 }));
+
+// ── Colour packing (zero allocation) ──────────────────────────────────────────
+// Particle.color is 0xAABBGGRR: tint in BGR order with alpha in the top byte.
+
+function hexNibble(c: number): number {
+  if (c >= 48 && c <= 57) return c - 48;   // 0-9
+  c |= 32;                                 // fold to lower case
+  if (c >= 97 && c <= 102) return c - 87;  // a-f
+  return 0;
+}
+
+/** Parse '#rrggbb' or '#rgb' to 0xBBGGRR without allocating strings. */
+function hexToBgr(hex: string): number {
+  const start = hex.charCodeAt(0) === 35 ? 1 : 0; // skip '#'
+  const digits = hex.length - start;
+  if (digits === 6) {
+    const r = (hexNibble(hex.charCodeAt(start))     << 4) | hexNibble(hex.charCodeAt(start + 1));
+    const g = (hexNibble(hex.charCodeAt(start + 2)) << 4) | hexNibble(hex.charCodeAt(start + 3));
+    const b = (hexNibble(hex.charCodeAt(start + 4)) << 4) | hexNibble(hex.charCodeAt(start + 5));
+    return (b << 16) | (g << 8) | r;
+  }
+  if (digits === 3) {
+    const r = hexNibble(hex.charCodeAt(start))     * 17;
+    const g = hexNibble(hex.charCodeAt(start + 1)) * 17;
+    const b = hexNibble(hex.charCodeAt(start + 2)) * 17;
+    return (b << 16) | (g << 8) | r;
+  }
+  return 0xffffff;
+}
+
+function packColor(bgr: number, alpha: number): number {
+  const a = alpha <= 0 ? 0 : alpha >= 1 ? 255 : (alpha * 255) | 0;
+  return bgr + (a << 24);
+}
+
+/** Same keys with identical values. for…in over a fixed-shape object does not allocate. */
+function shallowEqual(a: object, b: object): boolean {
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  for (const k in ra) if (ra[k] !== rb[k]) return false;
+  for (const k in rb) if (!(k in ra)) return false;
+  return true;
+}
 
 // ── Frame state passed from CanvasPanel each rAF tick ─────────────────────────
 
@@ -102,16 +152,22 @@ export class PixiRenderer {
   private PIXI: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private app: any = null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private sprites: any[] = [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private particleContainer: any = null; // ParticleContainer (or Container fallback) for marks
+  /** Grow-only pool. `particleContainer.particleChildren` holds the first N in use. */
+  private particles: PixiParticle[] = [];
+  private particleContainer: PixiParticleContainer | null = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private connectionGfx: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private currentTexture: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private textureCache = new Map<string, any>();
+  /**
+   * Mark textures replaced by a mark-key change, freed only after a render has
+   * rebound the particle shader to the new texture. In pixi v8, destroying a
+   * TextureSource that a live BindGroup still holds destroys that BindGroup
+   * (BindGroup.onResourceChange), which permanently breaks the particle shader.
+   */
+  private retiredTextures: PixiTexture[] = [];
   private lastMarkKey = '';
   private lastCellCount = 0;
   // Blob layer (metaball compositor)
@@ -127,11 +183,22 @@ export class PixiRenderer {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private textSprite: any = null;
   private textOverlayKey: string = '';
-  // Static-frame optimisation — skip full sprite update when nothing has changed
-  private lastActiveCells: Record<string, boolean> | null = null;
-  private lastElapsed = -1;
-  private lastMarkKeyForDirty = '';
-  private lastBgColor = '';
+  // Static-frame optimisation — the previous updateFrame inputs, compared by
+  // identity. The store is immutable and CanvasPanel replaces (never mutates)
+  // its derived arrays, so any changed setting arrives as a new value.
+  private prevState: PixiFrameState | null = null;
+  private prevCells: Cell[] | null = null;
+  private prevFieldValues: Float32Array | null = null;
+  private prevDelayValues: Float32Array | null = null;
+  private prevElapsed = -1;
+  private prevOffsetX = NaN;
+  private prevOffsetY = NaN;
+  private prevSvScale = NaN;
+  private prevSvOffsetX = NaN;
+  private prevSvOffsetY = NaN;
+  // One-entry hex → BGR cache: solid/palette modes repeat the same colour string
+  private lastHex = '';
+  private lastBgr = 0xffffff;
 
   // ── init ──────────────────────────────────────────────────────────────────
 
@@ -155,19 +222,18 @@ export class PixiRenderer {
     this.connectionGfx.zIndex = 0;
     this.app.stage.addChild(this.connectionGfx);
 
-    // ParticleContainer for marks — GPU-batched for large sprite counts.
-    // Falls back to a regular Container if ParticleContainer is unavailable.
-    try {
-      this.particleContainer = new this.PIXI.ParticleContainer(300_000, {
-        vertices: false, position: true, rotation: true,
-        uvs: false, tint: true, alpha: true, scale: true,
-      });
-    } catch (_) {
-      this.particleContainer = new this.PIXI.Container();
-    }
-    this.particleContainer.zIndex = 1;
+    // ParticleContainer for marks — one GPU batch for all particles.
+    // vertex = scaleX/scaleY (+ anchor/texture size), color = tint + alpha.
+    // uvs stay static: they change only on texture swap, which calls update().
+    const pc: PixiParticleContainer = new this.PIXI.ParticleContainer({
+      dynamicProperties: {
+        vertex: true, position: true, rotation: true, uvs: false, color: true,
+      },
+    });
+    pc.zIndex = 1;
+    this.particleContainer = pc;
     this.app.stage.sortableChildren = true;
-    this.app.stage.addChild(this.particleContainer);
+    this.app.stage.addChild(pc);
 
     const canvas = this.app.canvas as HTMLCanvasElement;
     canvas.style.position = 'absolute';
@@ -201,6 +267,7 @@ export class PixiRenderer {
     const w = Math.max(1, width);
     const h = Math.max(1, height);
     this.app.renderer.resize(w, h);
+    this.prevState = null; // force a full update: the blob layer is drawn in screen space
     if (this.blobCirclesCanvas) {
       this.blobCirclesCanvas.width  = w;
       this.blobCirclesCanvas.height = h;
@@ -216,22 +283,26 @@ export class PixiRenderer {
     }
   }
 
-  // ── sprite pool ──────────────────────────────────────────────────────────
+  // ── particle pool ────────────────────────────────────────────────────────
 
-  private ensureSprites(count: number): void {
-    if (!this.PIXI || !this.app) return;
+  /**
+   * Grow the pool to `count` and make exactly the first `count` particles the
+   * container's children, so surplus pooled particles cost nothing to draw.
+   * Runs only when the particle count changes, never in the steady state.
+   */
+  private ensureParticles(count: number, texture: PixiTexture): void {
+    const pc = this.particleContainer;
+    if (!this.PIXI || !pc) return;
 
-    const target = this.particleContainer ?? this.app.stage;
-    while (this.sprites.length < count) {
-      const s = new this.PIXI.Sprite();
-      s.anchor.set(0.5, 0.5);
-      s.visible = false;
-      target.addChild(s);
-      this.sprites.push(s);
+    while (this.particles.length < count) {
+      this.particles.push(new this.PIXI.Particle({
+        texture, anchorX: 0.5, anchorY: 0.5, alpha: 0,
+      }));
     }
-    for (let i = count; i < this.sprites.length; i++) {
-      this.sprites[i].visible = false;
-    }
+    const children = pc.particleChildren;
+    children.length = count;
+    for (let i = 0; i < count; i++) children[i] = this.particles[i]!;
+    pc.update(); // re-upload static attributes (uvs) for the new set
   }
 
   // ── texture cache ─────────────────────────────────────────────────────────
@@ -257,9 +328,8 @@ export class PixiRenderer {
     }
 
     if (markKey !== this.lastMarkKey) {
-      for (const tex of this.textureCache.values()) {
-        try { tex.destroy(true); } catch (_) {}
-      }
+      // Not destroyed here: the particle shader may still be bound to them
+      for (const tex of this.textureCache.values()) this.retiredTextures.push(tex);
       this.textureCache.clear();
       this.lastMarkKey = markKey;
       this.currentTexture = null;
@@ -307,49 +377,43 @@ export class PixiRenderer {
     svOffsetX: number,
     svOffsetY: number,
   ): void {
-    if (!this.PIXI || !this.app) return;
+    const pc = this.particleContainer;
+    if (!this.PIXI || !this.app || !pc) return;
 
     const n = cells.length;
     const repeatMode = state.repeatConfig.mode;
     const repeatCount = repeatMode === 'none' ? 1 : Math.min(state.repeatConfig.count, MAX_REPEAT);
     const totalSprites = n * repeatCount;
 
-    if (totalSprites !== this.lastCellCount) {
-      this.ensureSprites(totalSprites);
-      this.lastCellCount = totalSprites;
-      this.lastActiveCells = null; // force full redraw after resize
-    }
-
-    const texture = this.getTexture(state);
+    // Texture first: new particles are created with it
+    const texture = this.getTexture(state) as PixiTexture | null;
     if (!texture) return;
 
-    // ── Static-frame early exit ───────────────────────────────────────────────
-    // When paused and nothing has changed, skip the O(n) sprite update and just
-    // re-render the already-correct stage. This drops CPU cost near-zero for
-    // large static grids.
-    const markKeyNow = this.lastMarkKey;
-    const isStaticFrame = (
-      !state.isPlaying &&
-      state.activeCells === this.lastActiveCells &&
-      elapsed === this.lastElapsed &&
-      markKeyNow === this.lastMarkKeyForDirty &&
-      state.backgroundColor === this.lastBgColor
-    );
-    this.lastActiveCells    = state.activeCells;
-    this.lastElapsed        = elapsed;
-    this.lastMarkKeyForDirty = markKeyNow;
-    this.lastBgColor        = state.backgroundColor;
+    if (totalSprites !== this.lastCellCount) {
+      this.ensureParticles(totalSprites, texture);
+      this.lastCellCount = totalSprites;
+      this.prevState = null; // force a full update for the new particle set
+    }
+    const particles = this.particles;
 
-    if (isStaticFrame) {
-      this.app.renderer.render(this.app.stage);
+    // ── Static-frame early exit ───────────────────────────────────────────────
+    // When paused and no input changed (settings, derived arrays, grid offset or
+    // zoom/pan), skip the O(n) particle update and just re-render the
+    // already-correct stage. This drops CPU cost near-zero for large static grids.
+    const unchanged = this.inputsUnchanged(
+      state, cells, fieldValues, delayValues, elapsed,
+      offsetX, offsetY, svScale, svOffsetX, svOffsetY,
+    );
+    if (!state.isPlaying && unchanged) {
+      this.renderStage();
       return;
     }
 
     if (texture !== this.currentTexture) {
-      for (let i = 0; i < this.sprites.length; i++) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (this.sprites[i] as any).texture = texture;
-      }
+      for (let i = 0; i < particles.length; i++) particles[i]!.texture = texture;
+      // The container binds one shared texture; it only auto-assigns it once
+      pc.texture = texture;
+      pc.update(); // uvs are static — re-upload for the new texture
       this.currentTexture = texture;
     }
 
@@ -414,11 +478,8 @@ export class PixiRenderer {
     );
 
     if (blobEnabled) {
-      // Hide all mark sprites — blob replaces marks
-      for (let si = 0; si < this.sprites.length; si++) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (this.sprites[si] as any).visible = false;
-      }
+      // Hide all mark particles — blob replaces marks
+      for (let si = 0; si < particles.length; si++) particles[si]!.color = 0;
       const blob    = state.blobConfig!;
       const canvasW = this.blobCirclesCanvas!.width;
       const canvasH = this.blobCirclesCanvas!.height;
@@ -471,13 +532,10 @@ export class PixiRenderer {
     );
 
     if (mergeEnabled) {
-      // Hide mark sprites for connected cells only
-      for (let si = 0; si < this.sprites.length; si++) {
+      // Hide mark particles for connected cells only
+      for (let si = 0; si < particles.length; si++) {
         const cell = cells[si];
-        if (cell && state.mergedCellIds?.has(cell.id)) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (this.sprites[si] as any).visible = false;
-        }
+        if (cell && state.mergedCellIds?.has(cell.id)) particles[si]!.color = 0;
       }
       const merge   = state.mergeConfig!;
       const canvasW = this.blobCirclesCanvas!.width;
@@ -537,11 +595,8 @@ export class PixiRenderer {
       const cell = cells[i]!;
 
       if (!state.activeCells[cell.id]) {
-        for (let j = 0; j < repeatCount; j++) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const sp = this.sprites[i * repeatCount + j] as any;
-          if (sp) sp.visible = false;
-        }
+        const base = i * repeatCount;
+        for (let j = 0; j < repeatCount; j++) particles[base + j]!.color = 0;
         continue;
       }
 
@@ -616,28 +671,25 @@ export class PixiRenderer {
       for (let j = 0; j < instCount; j++) {
         const inst = _instancePool[j]!;
         computeTransform(inst, j, instCount, cell.nx, cell.ny, fieldVal, noiseVal, state.originX, state.originY, state.transformConfig);
-        const spriteIdx = i * repeatCount + j;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const sp = this.sprites[spriteIdx] as any;
-        if (!sp) continue;
-        sp.x = inst.x;
-        sp.y = inst.y;
-        sp.rotation = inst.rotation * DEG2RAD;
-        sp.scale.set(Math.max(0.001, inst.scale / state.cellSize));
-        sp.alpha = inst.opacity;
+        const p = particles[i * repeatCount + j]!;
+        p.x = inst.x;
+        p.y = inst.y;
+        p.rotation = inst.rotation * DEG2RAD;
+        const sc = Math.max(0.001, inst.scale / state.cellSize);
+        p.scaleX = sc;
+        p.scaleY = sc;
         let drawColor = inst.color;
         if (inst.colorOffset !== 0) {
           drawColor = resolveColor(state.colorMode, Math.max(0, Math.min(1, fieldVal + inst.colorOffset)), state.primaryColor, state.gradient, state.paletteStops);
         }
-        sp.tint = parseInt(drawColor.replace('#', ''), 16);
-        sp.visible = true;
+        if (drawColor !== this.lastHex) {
+          this.lastHex = drawColor;
+          this.lastBgr = hexToBgr(drawColor);
+        }
+        p.color = packColor(this.lastBgr, inst.opacity);
       }
       // Hide unused repeat slots for this cell
-      for (let j = instCount; j < repeatCount; j++) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const sp = this.sprites[i * repeatCount + j] as any;
-        if (sp) sp.visible = false;
-      }
+      for (let j = instCount; j < repeatCount; j++) particles[i * repeatCount + j]!.color = 0;
     }
 
     // ── Text overlay ──────────────────────────────────────────────────────────
@@ -679,7 +731,64 @@ export class PixiRenderer {
       if (this.textSprite) (this.textSprite as any).visible = false;
     }
 
+    this.renderStage();
+  }
+
+  /**
+   * True when every updateFrame input matches the previous call, so the
+   * particles already hold this frame. Always records the inputs for next time.
+   */
+  private inputsUnchanged(
+    state: PixiFrameState,
+    cells: Cell[],
+    fieldValues: Float32Array,
+    delayValues: Float32Array,
+    elapsed: number,
+    offsetX: number,
+    offsetY: number,
+    svScale: number,
+    svOffsetX: number,
+    svOffsetY: number,
+  ): boolean {
+    const prev = this.prevState;
+    const unchanged =
+      prev !== null &&
+      cells === this.prevCells &&
+      fieldValues === this.prevFieldValues &&
+      delayValues === this.prevDelayValues &&
+      elapsed === this.prevElapsed &&
+      offsetX === this.prevOffsetX &&
+      offsetY === this.prevOffsetY &&
+      svScale === this.prevSvScale &&
+      svOffsetX === this.prevSvOffsetX &&
+      svOffsetY === this.prevSvOffsetY &&
+      shallowEqual(state, prev);
+
+    this.prevState       = state;
+    this.prevCells       = cells;
+    this.prevFieldValues = fieldValues;
+    this.prevDelayValues = delayValues;
+    this.prevElapsed     = elapsed;
+    this.prevOffsetX     = offsetX;
+    this.prevOffsetY     = offsetY;
+    this.prevSvScale     = svScale;
+    this.prevSvOffsetX   = svOffsetX;
+    this.prevSvOffsetY   = svOffsetY;
+    return unchanged;
+  }
+
+  /** Render, then free textures retired by a mark-key change. */
+  private renderStage(): void {
     this.app.renderer.render({ container: this.app.stage });
+
+    // The particle pipe rebinds its shader's texture only when it draws, i.e.
+    // when the container has particles. Until then the old texture stays bound.
+    const retired = this.retiredTextures;
+    if (retired.length === 0 || !this.particleContainer?.particleChildren.length) return;
+    for (let i = 0; i < retired.length; i++) {
+      try { retired[i]!.destroy(true); } catch (_) {}
+    }
+    retired.length = 0;
   }
 
   // ── destroy ───────────────────────────────────────────────────────────────
@@ -689,7 +798,18 @@ export class PixiRenderer {
       try { tex.destroy(true); } catch (_) {}
     }
     this.textureCache.clear();
-    this.sprites = [];
+    for (const tex of this.retiredTextures) {
+      try { tex.destroy(true); } catch (_) {}
+    }
+    this.retiredTextures = [];
+    this.particles = [];
+    this.particleContainer = null;
+    this.lastHex = '';
+    // Drop references to the last frame's (large) inputs
+    this.prevState       = null;
+    this.prevCells       = null;
+    this.prevFieldValues = null;
+    this.prevDelayValues = null;
     this.connectionGfx  = null;
     this.currentTexture = null;
     this.lastMarkKey    = '';
