@@ -87,6 +87,15 @@ function packColor(bgr: number, alpha: number): number {
   return bgr + (a << 24);
 }
 
+/** Same keys with identical values. for…in over a fixed-shape object does not allocate. */
+function shallowEqual(a: object, b: object): boolean {
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  for (const k in ra) if (ra[k] !== rb[k]) return false;
+  for (const k in rb) if (!(k in ra)) return false;
+  return true;
+}
+
 // ── Frame state passed from CanvasPanel each rAF tick ─────────────────────────
 
 export interface PixiFrameState {
@@ -174,11 +183,19 @@ export class PixiRenderer {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private textSprite: any = null;
   private textOverlayKey: string = '';
-  // Static-frame optimisation — skip full sprite update when nothing has changed
-  private lastActiveCells: Record<string, boolean> | null = null;
-  private lastElapsed = -1;
-  private lastMarkKeyForDirty = '';
-  private lastBgColor = '';
+  // Static-frame optimisation — the previous updateFrame inputs, compared by
+  // identity. The store is immutable and CanvasPanel replaces (never mutates)
+  // its derived arrays, so any changed setting arrives as a new value.
+  private prevState: PixiFrameState | null = null;
+  private prevCells: Cell[] | null = null;
+  private prevFieldValues: Float32Array | null = null;
+  private prevDelayValues: Float32Array | null = null;
+  private prevElapsed = -1;
+  private prevOffsetX = NaN;
+  private prevOffsetY = NaN;
+  private prevSvScale = NaN;
+  private prevSvOffsetX = NaN;
+  private prevSvOffsetY = NaN;
   // One-entry hex → BGR cache: solid/palette modes repeat the same colour string
   private lastHex = '';
   private lastBgr = 0xffffff;
@@ -250,6 +267,7 @@ export class PixiRenderer {
     const w = Math.max(1, width);
     const h = Math.max(1, height);
     this.app.renderer.resize(w, h);
+    this.prevState = null; // force a full update: the blob layer is drawn in screen space
     if (this.blobCirclesCanvas) {
       this.blobCirclesCanvas.width  = w;
       this.blobCirclesCanvas.height = h;
@@ -374,28 +392,19 @@ export class PixiRenderer {
     if (totalSprites !== this.lastCellCount) {
       this.ensureParticles(totalSprites, texture);
       this.lastCellCount = totalSprites;
-      this.lastActiveCells = null; // force full redraw after resize
+      this.prevState = null; // force a full update for the new particle set
     }
     const particles = this.particles;
 
     // ── Static-frame early exit ───────────────────────────────────────────────
-    // When paused and nothing has changed, skip the O(n) sprite update and just
-    // re-render the already-correct stage. This drops CPU cost near-zero for
-    // large static grids.
-    const markKeyNow = this.lastMarkKey;
-    const isStaticFrame = (
-      !state.isPlaying &&
-      state.activeCells === this.lastActiveCells &&
-      elapsed === this.lastElapsed &&
-      markKeyNow === this.lastMarkKeyForDirty &&
-      state.backgroundColor === this.lastBgColor
+    // When paused and no input changed (settings, derived arrays, grid offset or
+    // zoom/pan), skip the O(n) particle update and just re-render the
+    // already-correct stage. This drops CPU cost near-zero for large static grids.
+    const unchanged = this.inputsUnchanged(
+      state, cells, fieldValues, delayValues, elapsed,
+      offsetX, offsetY, svScale, svOffsetX, svOffsetY,
     );
-    this.lastActiveCells    = state.activeCells;
-    this.lastElapsed        = elapsed;
-    this.lastMarkKeyForDirty = markKeyNow;
-    this.lastBgColor        = state.backgroundColor;
-
-    if (isStaticFrame) {
+    if (!state.isPlaying && unchanged) {
       this.renderStage();
       return;
     }
@@ -725,6 +734,49 @@ export class PixiRenderer {
     this.renderStage();
   }
 
+  /**
+   * True when every updateFrame input matches the previous call, so the
+   * particles already hold this frame. Always records the inputs for next time.
+   */
+  private inputsUnchanged(
+    state: PixiFrameState,
+    cells: Cell[],
+    fieldValues: Float32Array,
+    delayValues: Float32Array,
+    elapsed: number,
+    offsetX: number,
+    offsetY: number,
+    svScale: number,
+    svOffsetX: number,
+    svOffsetY: number,
+  ): boolean {
+    const prev = this.prevState;
+    const unchanged =
+      prev !== null &&
+      cells === this.prevCells &&
+      fieldValues === this.prevFieldValues &&
+      delayValues === this.prevDelayValues &&
+      elapsed === this.prevElapsed &&
+      offsetX === this.prevOffsetX &&
+      offsetY === this.prevOffsetY &&
+      svScale === this.prevSvScale &&
+      svOffsetX === this.prevSvOffsetX &&
+      svOffsetY === this.prevSvOffsetY &&
+      shallowEqual(state, prev);
+
+    this.prevState       = state;
+    this.prevCells       = cells;
+    this.prevFieldValues = fieldValues;
+    this.prevDelayValues = delayValues;
+    this.prevElapsed     = elapsed;
+    this.prevOffsetX     = offsetX;
+    this.prevOffsetY     = offsetY;
+    this.prevSvScale     = svScale;
+    this.prevSvOffsetX   = svOffsetX;
+    this.prevSvOffsetY   = svOffsetY;
+    return unchanged;
+  }
+
   /** Render, then free textures retired by a mark-key change. */
   private renderStage(): void {
     this.app.renderer.render({ container: this.app.stage });
@@ -753,6 +805,11 @@ export class PixiRenderer {
     this.particles = [];
     this.particleContainer = null;
     this.lastHex = '';
+    // Drop references to the last frame's (large) inputs
+    this.prevState       = null;
+    this.prevCells       = null;
+    this.prevFieldValues = null;
+    this.prevDelayValues = null;
     this.connectionGfx  = null;
     this.currentTexture = null;
     this.lastMarkKey    = '';
