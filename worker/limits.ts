@@ -42,7 +42,8 @@ const thumbnail = z.string().max(LIMITS.thumbnailMax).regex(JPEG_DATA_URL);
 const projectName = z.string().trim().min(1).max(LIMITS.nameMax);
 
 export const projectCreate = z.object({
-  name: projectName.default('Untitled project'),
+  // What you make is a "pattern" in the UI (the code and URLs say project)
+  name: projectName.default('Untitled pattern'),
   data: design,
   thumbnail: thumbnail.optional(),
 });

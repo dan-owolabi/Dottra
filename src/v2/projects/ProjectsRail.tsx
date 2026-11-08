@@ -38,8 +38,9 @@ const ROW_CURRENT = "text-ds-fg-strong";
 
 /**
  * The projects page's left rail: icons only, opening over the content on hover or keyboard focus
- * to show labels, the Dottra wordmark and who's signed in. All projects, New project, Profile and
- * Sign out; the avatar sits at the bottom.
+ * to show labels, the Dottra wordmark and who's signed in. All patterns, New pattern, Profile and
+ * Sign out; the avatar sits at the bottom. (What you make is a "pattern" in the UI; the code and
+ * URLs still say project.)
  */
 export function ProjectsRail() {
   const { data: session } = authClient.useSession();
@@ -55,7 +56,8 @@ export function ProjectsRail() {
 
   return (
     <>
-    <nav aria-label="Main" className="group/rail fixed inset-y-0 left-0 z-40 w-(--ds-left-w) pointer-events-none">
+    {/* Phones get the page header's logo and account menu instead (ProjectsPage) */}
+    <nav aria-label="Main" className="group/rail fixed inset-y-0 left-0 z-40 w-(--ds-left-w) pointer-events-none max-sm:hidden">
       {/* Edge of the open panel: fades in with it so the closed rail stays flat */}
       <div aria-hidden="true" className={cn("absolute inset-0 shadow-ds-raised opacity-0", PANEL_CLOSED, WHEN_OPEN_X, WHEN_OPEN_SHOW, SLIDE)} />
 
@@ -69,12 +71,12 @@ export function ProjectsRail() {
           <ul className="flex flex-col gap-[4px] mt-[24px]">
             <li>
               <a href={PROJECTS_URL} aria-current="page" className={cn(ROW, ROW_CURRENT)}>
-                <RowBody icon={<IconFolder className={ICON} />} label="All projects" />
+                <RowBody icon={<IconFolder className={ICON} />} label="All patterns" />
               </a>
             </li>
             <li>
               <a href={NEW_PROJECT_URL} className={cn(ROW, ROW_IDLE)}>
-                <RowBody icon={<IconAddSquare className={ICON} />} label="New project" />
+                <RowBody icon={<IconAddSquare className={ICON} />} label="New pattern" />
               </a>
             </li>
             <li>

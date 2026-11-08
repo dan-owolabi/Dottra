@@ -4883,3 +4883,67 @@ User: "let's finish up user management, use resend for email". Email + password 
   - getdottra@gmail.com is the confirmed destination, with the rule `hello@dottra.app → getdottra@gmail.com`.
   - `EMAIL_REPLY_TO` is removed from `wrangler.jsonc` and `.dev.vars.example` (the code still supports it if set) and deployed, so replies go to hello@dottra.app.
 - [x] Gmail sender picture: the user created a Google account for hello@dottra.app (the no-Gmail signup route). Google's code arrived through the forwarding, so hello@ → getdottra@gmail.com works. Gmail can take a day or two to show the photo.
+
+## Sign-up with a code instead of a link (8 Nov 2026)
+Plan: /Users/danny/.claude/plans/stateful-greeting-clock.md. Built in a side session; not committed or deployed.
+- [x] `worker/auth.ts`: Better Auth `emailOTP` plugin, only when email is on.
+  - Codes are 6 digits, last 10 minutes, allow 5 tries, and are stored hashed. `sendVerificationOnSignUp` is on.
+  - `sendVerificationOTP` sends only `email-verification` codes, and skips addresses already confirmed (D1 lookup).
+  - `emailVerification.sendOnSignUp` and `sendOnSignIn` are off. Change email keeps its link.
+  - `beforeEmailVerification` refuses a code for an already-confirmed account, so a code is never a passwordless sign-in. It answers like a wrong code; links never reach it.
+  - The plugin's unused routes are 404 via `disabledPaths`: sign-in by code, reset by code, email change by code, check-code.
+- [x] `worker/emails.ts`: `verificationCode(code, origin)`, subject "<code> is your Dottra code", with the code large and no link. `render()` takes a button + link or a code. `Email.link` became `Email.secret`. Tests added.
+- [x] `src/auth/client.ts`: `emailOTPClient()`.
+- [x] `SignInPage.tsx`: the `code` step (sign-up, and unverified sign-in, which sends a code first), with Verify, Resend (30 s) and Back. The `sent` step is now reset links only. Code errors are mapped to messages.
+- [x] `src/v2/components/auth/CodeInput.tsx` (new): six boxes over one real input (typing, paste, one-time-code autofill).
+  - Interactions follow HextaUI's Input OTP (MIT): characters rise in and sink out, a pasted code cascades, a wave while checking, a shake when wrong, a pop when right.
+  - Motion is transform and opacity only via the Web Animations API, and fades only under reduced motion.
+  - A wrong code shakes, stays 600 ms, then clears with focus back on the first box. The sixth digit sends it.
+- [x] `.dev.vars`: emptied the dead local Resend key, so local dev prints codes again.
+
+### Review
+- tsc app 91 (none new), worker 0; eslint clean; vitest 181 (the 181 includes the other session's new tests).
+- Checked locally:
+  - Sign-up and unverified sign-in end on the code step.
+  - A wrong code gives "Wrong code. Try again." with the shake and clear. The 4th try in a minute gets 429.
+  - The right code, typed or pasted with a space, lands signed in on /projects with the email verified.
+  - After Resend, the old code is refused and the new one signs in.
+  - A valid code on an already-confirmed account is refused (INVALID_OTP).
+  - A pasted code cascades in (rise delays 0–225 ms, 45 ms apart), then the checking wave runs.
+  - Throwaway otp-*@gridmotion.test accounts were deleted from local D1 afterwards.
+  - A taken (confirmed) email gets only "You already have a Dottra account". Asking for a code for a confirmed account sends nothing.
+  - Reset and change email still send links. The disabled routes return 404. Dark mode is fine.
+- Not checked: phone width in a real browser (the step is the same card as the reset-link step, already checked at 375 px).
+- Follow-up (not in scope): an existing *unconfirmed* account keeps its first password if someone signs up again with that email. That's Better Auth's default, the same as with links.
+
+## Patterns, new-user empty state, phones (8 Nov 2026)
+- [x] "Project" is "Pattern" in the UI: rail, dashboard, cards, editor top bar, errors, "Share Pattern", and the default name "Untitled pattern". Code and URLs still say project.
+- [x] Dashboard header (sticky): "Patterns" with an accent "New pattern".
+- [x] New-user empty state (`src/v2/projects/EmptyState.tsx`):
+  - The sign-in backdrop behind "Start a pattern" with "New pattern", then 8 starter templates.
+  - A tile opens `/new?template=<id>`, which creates the pattern from that template, named after it.
+  - The pick logic is shared as `src/v2/templates/apply.ts` (TemplatesTab uses it too), with 3 tests.
+- [x] Phone dashboard (<640px): the rail is hidden. The header has the logo mark and the account menu (View profile, Sign out). Card ⋯ actions show on touch screens (`pointer-coarse:`).
+- [x] Phone/tablet editor (<900px, `useCompact`), via `src/v2/mobile/MobileEditor.tsx`:
+  - The canvas, plus a tab bar (Templates, Grid, Marks, Field only in Field mode, Color, Motion) that opens a non-modal `BottomSheet`.
+  - The sheet slides with translate only. It closes from the tab or by dragging the handle (80px, or a flick; a finger resting 100ms doesn't count as a flick). On ≥640px it's capped at 520px and centred.
+  - `SECTIONS` (`src/v2/components/sections.tsx`) drives both the sidebar and the tabs. `LeftTabs` is lifted from LeftPanel.
+- [x] CanvasPanel:
+  - `fitInsetBottom` re-fits above the sheet.
+  - Two-finger pinch zooms around the midpoint, and two fingers pan. The second finger cancels the first finger's stroke.
+  - On the read-only share page, one finger pans.
+- [x] Compact TopBar: a Patterns icon, the name, Share icon-only, and Export. The popovers anchor to the bar's right edge and scroll. AnchoredPopover centres the colour pickers over the trigger when there's no room beside the panel.
+- [x] Share page uses `h-dvh`.
+- **Checked:**
+  - tsc app 91 (no new), worker 0; vitest 181; eslint clean on the changed files. The two remaining lint errors in CanvasPanel and AnchoredPopover were already there.
+  - In the browser at 375×812, 812×375 landscape, 768×1024 and desktop:
+    - Tabs open their sections, and the canvas re-fits above the sheet.
+    - The sheet closes by tab, slow drag springs back, and a flick closes it.
+    - The colour picker sits on screen.
+    - Share and Export popovers are on screen.
+    - Synthetic pinch zooms 87→174→87%, with no autosave (no design change).
+    - The Field tab follows Size mode.
+    - The desktop editor and dashboard are unchanged.
+    - The share page pinch works (29→58%).
+- **Not checked:** a real phone (only an emulated viewport and synthetic touches); fps while the sheet slides on a 100×100 grid; the sheet under reduced motion (class-based, not emulated).
+- [x] Live (8 Nov): the Warp Redesign session deployed both sessions' work (version 7e9d56fb). Live check: `send-verification-otp` for the unconfirmed owolabidaniel30+test@gmail.com returned `{"success":true}`, and Resend shows "940562 is your Dottra code" Delivered. Nothing committed.

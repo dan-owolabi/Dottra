@@ -96,7 +96,7 @@ export function ProjectCard({ project, onRename, onDuplicate, onDelete, featured
         </span>
       </button>
 
-      <div className={cn("absolute top-[8px] right-[8px] transition-opacity", open ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}>
+      <div className={cn("absolute top-[8px] right-[8px] transition-opacity", open ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100")}>
         <IconButton
           size="sm"
           aria-label={`More for ${project.name}`}
@@ -113,7 +113,7 @@ export function ProjectCard({ project, onRename, onDuplicate, onDelete, featured
         <div className="absolute inset-x-0 bottom-[-7px]">
           <Input
             autoFocus
-            aria-label="Project name"
+            aria-label="Pattern name"
             maxLength={80}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

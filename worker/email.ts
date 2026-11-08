@@ -23,7 +23,7 @@ export function emailSignIn(env: Env): boolean {
 export async function sendEmail(env: Env, to: string, email: Email): Promise<void> {
   if (!env.RESEND_API_KEY) {
     if (env.ENVIRONMENT === 'development') {
-      console.log(`[email] to ${to}: ${email.subject}\n[email] link: ${email.link}`);
+      console.log(`[email] to ${to}: ${email.subject}\n[email] ${email.secret}`);
       return;
     }
     throw new Error('RESEND_API_KEY is not set');

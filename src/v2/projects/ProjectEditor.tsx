@@ -59,13 +59,13 @@ export function ProjectEditor({ id }: { id: string }) {
     <div data-theme={uiTheme} className="v2-root h-screen w-screen bg-ds-canvas flex flex-col items-center justify-center gap-[12px]">
       {state === 'not_found' && (
         <>
-          <p className="text-ds-label text-ds-fg-muted">Project not found</p>
-          <Button onClick={() => { window.location.href = PROJECTS_URL; }}>Projects</Button>
+          <p className="text-ds-label text-ds-fg-muted">Pattern not found</p>
+          <Button onClick={() => { window.location.href = PROJECTS_URL; }}>Patterns</Button>
         </>
       )}
       {state === 'error' && (
         <>
-          <p className="text-ds-label text-ds-fg-muted">Project not loaded</p>
+          <p className="text-ds-label text-ds-fg-muted">Pattern not loaded</p>
           <Button onClick={() => { setState('loading'); setAttempt((n) => n + 1); }}>Retry</Button>
         </>
       )}

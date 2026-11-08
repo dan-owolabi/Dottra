@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { SegmentedControl } from '../ui/primitives/SegmentedControl';
 import { IconButton } from '../ui/primitives/IconButton';
-import { TemplatesTab } from './TemplatesTab';
-import { PresetsTab } from './PresetsTab';
 import { IconPanelClose, IconPanelOpen } from '../icons';
 import { Divider } from '../ui/primitives/Divider';
 import { AccountMenu } from '../auth/AccountMenu';
-
-type Tab = 'templates' | 'presets';
+import { LeftTabs, type LeftTab } from './LeftTabs';
 
 // Same height as the Templates/Presets switch beside it
 const TOGGLE = "w-[34px] h-[34px]";
@@ -18,7 +14,7 @@ const ICON = "w-[18px] h-[18px]";
  * Collapses to a rail (no width animation — CLAUDE.md allows only transform/opacity).
  */
 export function LeftPanel() {
-  const [tab, setTab] = useState<Tab>('templates');
+  const [tab, setTab] = useState<LeftTab>('templates');
   const [collapsed, setCollapsed] = useState(false);
 
   // The toggle swaps for its counterpart, so keep focus on it (else it falls to the page)
@@ -60,29 +56,23 @@ export function LeftPanel() {
       aria-label="Templates and presets"
       className="relative w-(--ds-left-w) h-full shrink-0 bg-ds-surface rounded-ds-card flex flex-col"
     >
-      <div className="flex items-center gap-[4px] pl-[19px] pr-[15px] pt-[16px] pb-[17px] shrink-0">
-        <SegmentedControl
-          className="flex-1"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { label: 'Templates', value: 'templates' },
-            { label: 'Presets', value: 'presets' },
-          ]}
-        />
-        <IconButton
-          data-panel-toggle
-          variant="ghost"
-          aria-label="Hide templates and presets"
-          aria-expanded={true}
-          className={TOGGLE}
-          icon={<IconPanelClose className={ICON} />}
-          onClick={toggle(true)}
-        />
-      </div>
-      <div className="flex-1 min-h-0 flex flex-col pl-[19px] pr-[15px]">
-        {tab === 'templates' ? <TemplatesTab /> : <PresetsTab />}
-      </div>
+      <LeftTabs
+        tab={tab}
+        onTab={setTab}
+        inset="pl-[19px] pr-[15px]"
+        headerClassName="pt-[16px] pb-[17px]"
+        aside={
+          <IconButton
+            data-panel-toggle
+            variant="ghost"
+            aria-label="Hide templates and presets"
+            aria-expanded={true}
+            className={TOGGLE}
+            icon={<IconPanelClose className={ICON} />}
+            onClick={toggle(true)}
+          />
+        }
+      />
 
       {/* Account: bottom of the column, menu opening upward (avatar 30px + 16px bottom + 8px gap) */}
       <Divider className="my-0" />

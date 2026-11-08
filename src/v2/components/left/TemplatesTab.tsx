@@ -1,34 +1,16 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../../../store';
-import { TEMPLATES, type Template } from '../../../store/slices/template';
 import { SearchInput } from '../ui/primitives/SearchInput';
 import { ChipGroup } from '../ui/complex/ChipGroup';
 import { ThumbnailCard } from '../ui/complex/ThumbnailCard';
-import { GROUP_BY_TEMPLATE, HIDDEN_TEMPLATES, TEMPLATE_GROUPS, type TemplateGroup } from '../../templates/groups';
+import { GROUP_BY_TEMPLATE, TEMPLATE_GROUPS, type TemplateGroup } from '../../templates/groups';
+import { applyTemplate, V2_TEMPLATES } from '../../templates/apply';
 import { useTemplateThumbnails } from '../../templates/thumbnails';
-import { themeColours } from '../../templates/themeColors';
-
-const V2_TEMPLATES: readonly Template[] = TEMPLATES.filter((t) => !HIDDEN_TEMPLATES.has(t.id));
 
 export function TemplatesTab() {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<TemplateGroup>('all');
   const activeTemplate = useStore((s) => s.activeTemplate);
-  const loadTemplate = useStore((s) => s.loadTemplate);
-  const activateAll = useStore((s) => s.activateAll);
-  const convertToGrid = useStore((s) => s.convertToGrid);
-
-  // v2 has no mask tools beyond All/Clear/Invert, so a template that ships with
-  // no active cells would load as empty dots. Show it straight away instead:
-  // text-mask templates rasterise their text, the rest activate every cell.
-  const pick = (t: Template) => {
-    loadTemplate(t.id);
-    // Template colours follow the UI theme (the user can recolour afterwards); motion plays straight away
-    useStore.setState({ ...themeColours(uiTheme, useStore.getState()), isPlaying: true });
-    if (t.activateMask !== 'none') return;
-    if (t.text?.mode === 'mask') void convertToGrid();
-    else activateAll();
-  };
   const uiTheme = useStore((s) => s.uiTheme);
   const thumbs = useTemplateThumbnails(V2_TEMPLATES, uiTheme);
 
@@ -58,7 +40,7 @@ export function TemplatesTab() {
                 title={t.name}
                 thumbnail={thumbs[t.id] ?? <div className="w-full h-full animate-pulse" />}
                 selected={activeTemplate === t.id}
-                onClick={() => pick(t)}
+                onClick={() => void applyTemplate(t, uiTheme)}
               />
             ))}
           </div>

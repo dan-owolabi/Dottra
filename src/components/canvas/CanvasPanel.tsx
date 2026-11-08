@@ -44,6 +44,11 @@ interface CanvasPanelProps {
   toolbar?: (vp: CanvasViewportControls) => ReactNode;
   /** View only (v2's share preview): no cell editing, origin or connection clicks */
   readOnly?: boolean;
+  /**
+   * px at the bottom covered by something over the canvas (v2's sheet on phones). Fit centres the
+   * grid in the part above it, and re-fits when it changes.
+   */
+  fitInsetBottom?: number;
 }
 
 // Shortcuts must not swallow keys typed into form fields (e.g. Space in a preset name)
@@ -52,7 +57,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
 }
 
-export function CanvasPanel({ variant = 'v1', toolbar, readOnly = false }: CanvasPanelProps = {}) {
+export function CanvasPanel({ variant = 'v1', toolbar, readOnly = false, fitInsetBottom = 0 }: CanvasPanelProps = {}) {
   const chrome = variant === 'v1';
   // Constant per mount; read inside the rAF loop
   const emptyCellStyleRef = useRef<EmptyCellStyle>(chrome ? 'outline' : 'dot');
@@ -224,7 +229,9 @@ export function CanvasPanel({ variant = 'v1', toolbar, readOnly = false }: Canva
     const padding = 40;
     const gridW = cols * cellSize + Math.max(0, cols - 1) * colGap;
     const gridH = rows * cellSize + Math.max(0, rows - 1) * rowGap;
-    const { width: viewW, height: viewH } = cssSizeRef.current;
+    const { width: viewW, height: cssH } = cssSizeRef.current;
+    // Fit into what's visible: above anything covering the bottom (never less than a fifth)
+    const viewH = Math.max(cssH * 0.2, cssH - fitInsetRef.current);
     const fitScale = Math.max(0.1, Math.min(10, Math.min(
       (viewW - padding * 2) / gridW,
       (viewH - padding * 2) / gridH,
@@ -235,6 +242,14 @@ export function CanvasPanel({ variant = 'v1', toolbar, readOnly = false }: Canva
     vp.offsetY = viewH / 2 - (offsetYRef.current + gridH / 2) * fitScale;
     setDisplayScale(fitScale);
   }
+
+  // The covered strip changed (the phone sheet opened or closed): fit into what's left
+  const fitInsetRef = useRef(fitInsetBottom);
+  useEffect(() => {
+    if (fitInsetRef.current === fitInsetBottom) return;
+    fitInsetRef.current = fitInsetBottom;
+    handleFit();
+  }, [fitInsetBottom]);
 
   // ── Field helpers ─────────────────────────────────────────────────────────
   function recomputeField() {
@@ -1424,6 +1439,84 @@ export function CanvasPanel({ variant = 'v1', toolbar, readOnly = false }: Canva
     isDraggingOverlayRef.current = false;
   }
 
+  // ── Touch: two fingers pinch-zoom and pan; one finger keeps the tools ─────
+  // Fingers by pointer id (positions mutated in place; a Map entry per finger, not per move).
+  // On the read-only share page one finger pans as well.
+  const touchesRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef({ active: false, dist: 0, midX: 0, midY: 0 });
+
+  function readPinch() {
+    let i = 0, ax = 0, ay = 0, bx = 0, by = 0;
+    for (const p of touchesRef.current.values()) {
+      if (i === 0) { ax = p.x; ay = p.y; } else if (i === 1) { bx = p.x; by = p.y; } else break;
+      i++;
+    }
+    const pr = pinchRef.current;
+    pr.dist = Math.hypot(ax - bx, ay - by);
+    pr.midX = (ax + bx) / 2;
+    pr.midY = (ay + by) / 2;
+  }
+
+  function onCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (e.pointerType === 'touch') {
+      touchesRef.current.set(e.pointerId, getCanvasPos(e));
+      if (touchesRef.current.size === 2) {
+        // The second finger: drop whatever the first one started, and pinch instead
+        onPointerCancel();
+        canvasRef.current?.setPointerCapture(e.pointerId);
+        pinchRef.current.active = true;
+        readPinch();
+        return;
+      }
+      if (pinchRef.current.active) return;
+      if (readOnly) { startPan(getCanvasPos(e), e.pointerId); return; }
+    }
+    if (!readOnly) onPointerDown(e);
+  }
+
+  function onCanvasPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    const finger = e.pointerType === 'touch' ? touchesRef.current.get(e.pointerId) : undefined;
+    if (finger) {
+      const pos = getCanvasPos(e);
+      finger.x = pos.x;
+      finger.y = pos.y;
+      const pr = pinchRef.current;
+      if (pr.active) {
+        const { dist: prevDist, midX: prevX, midY: prevY } = pr;
+        readPinch();
+        const vp = viewportRef.current;
+        vp.offsetX += pr.midX - prevX;
+        vp.offsetY += pr.midY - prevY;
+        if (prevDist > 0) applyZoom(vp.scale * (pr.dist / prevDist), pr.midX, pr.midY);
+        // Follow the fingers directly, without the eased catch-up
+        const sv = smoothVpRef.current;
+        sv.scale = vp.scale; sv.offsetX = vp.offsetX; sv.offsetY = vp.offsetY;
+        return;
+      }
+    }
+    if (!readOnly || isPanningRef.current) onPointerMove(e);
+  }
+
+  function onCanvasPointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (e.pointerType === 'touch') {
+      touchesRef.current.delete(e.pointerId);
+      // Lifting out of a pinch never toggles a cell
+      if (pinchRef.current.active) {
+        if (touchesRef.current.size < 2) pinchRef.current.active = false;
+        return;
+      }
+    }
+    if (!readOnly || isPanningRef.current) onPointerUp(e);
+  }
+
+  function onCanvasPointerCancel(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (e.pointerType === 'touch') {
+      touchesRef.current.delete(e.pointerId);
+      if (touchesRef.current.size < 2) pinchRef.current.active = false;
+    }
+    onPointerCancel();
+  }
+
   // ── Zoom slider handler ───────────────────────────────────────────────────
   function handleZoomChange(newScale: number) {
     const cx = cssSizeRef.current.width / 2;
@@ -1467,10 +1560,10 @@ export function CanvasPanel({ variant = 'v1', toolbar, readOnly = false }: Canva
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 w-full h-full touch-none ${readOnly ? 'cursor-default' : cursorClass}${rendererMode === 'performance' ? ' invisible' : ''}`}
-        onPointerDown={readOnly ? undefined : onPointerDown}
-        onPointerMove={readOnly ? undefined : onPointerMove}
-        onPointerUp={readOnly ? undefined : onPointerUp}
-        onPointerCancel={readOnly ? undefined : onPointerCancel}
+        onPointerDown={onCanvasPointerDown}
+        onPointerMove={onCanvasPointerMove}
+        onPointerUp={onCanvasPointerUp}
+        onPointerCancel={onCanvasPointerCancel}
       />
       {isSettingOrigin && (
         <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[11px] uppercase tracking-widest pointer-events-none">

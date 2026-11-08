@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { authClient } from '../../../auth/client';
 import { useEmailSignIn } from '../../../auth/emailSignIn';
 import { useStore } from '../../../store';
@@ -6,32 +6,36 @@ import { Button } from '../ui/primitives/Button';
 import { Divider } from '../ui/primitives/Divider';
 import { Input } from '../ui/primitives/Input';
 import { IconGoogle, IconLetter, IconLockKeyhole, IconLockPassword, IconUser } from '../icons';
+import { CodeInput, type CodeStatus } from './CodeInput';
 import { GridBackdrop } from './GridBackdrop';
 import { LogoMark } from '../brand/Logo';
 import { MIN_PASSWORD } from './passwordStrength';
 import { PasswordInput } from './PasswordInput';
 import { StrengthMeter } from './StrengthMeter';
 
-type Mode = 'signin' | 'signup' | 'forgot' | 'reset' | 'sent';
-/** What the emailed link is for: confirming the address, or a password reset */
-type Link = 'verify' | 'reset';
+/** 'code': type the emailed code (new accounts). 'sent': a reset link is on its way. */
+type Mode = 'signin' | 'signup' | 'forgot' | 'reset' | 'code' | 'sent';
 
 const HEADING: Record<Mode, string> = {
   signin: 'Sign in to Dottra',
   signup: 'Create your account',
   forgot: 'Reset your password',
   reset: 'Choose a new password',
+  code: 'Check your email',
   sent: 'Check your email',
 };
-const SUBMIT: Record<Exclude<Mode, 'sent'>, string> = {
+const SUBMIT: Record<Exclude<Mode, 'code' | 'sent'>, string> = {
   signin: 'Sign in',
   signup: 'Create account',
   forgot: 'Send reset link',
   reset: 'Save password',
 };
 
-/** Seconds before a link can be sent again (the server allows 3 a minute) */
+/** Seconds before a code or link can be sent again (the server allows 3 a minute) */
 const RESEND_AFTER = 30;
+const CODE_LENGTH = 6;
+/** How long a wrong code stays in the boxes (shaking) before they clear for the next try */
+const WRONG_CODE_MS = 600;
 const EXPIRED = 'That link has expired. Send a new one.';
 
 /** Where to land after sign-in: this page, minus any error from a failed attempt */
@@ -63,15 +67,19 @@ function emailError(failure: { code?: string; status?: number }): string {
     case 'PASSWORD_TOO_SHORT': return 'Use at least 8 characters.';
     case 'PASSWORD_TOO_LONG': return 'That password is too long.';
     case 'INVALID_TOKEN': return EXPIRED;
+    case 'INVALID_OTP': return 'Wrong code. Try again.';
+    case 'OTP_EXPIRED': return 'That code has expired. Send a new one.';
+    case 'TOO_MANY_ATTEMPTS': return 'Too many tries. Send a new code.';
     default: return 'That didn’t work. Try again.';
   }
 }
 
 /**
- * Signed-out view of the app: a card over a live Dottra field. Email + password sign-in and
- * sign-up (switch at the bottom), or Google. Sign-up and unverified sign-ins end on "Check
- * your email"; the link verifies the address and signs in. "Forgot password?" emails a reset
- * link, which opens this page at /reset-password (initialMode "reset").
+ * Signed-out view of the app: a card over a live Dottra field. Google, or email + password
+ * sign-in and sign-up (switch at the bottom). Sign-up and unverified sign-ins end on "Check
+ * your email" with a 6-digit code to type in; the right code confirms the address and signs in.
+ * "Forgot password?" emails a reset link, which opens this page at /reset-password
+ * (initialMode "reset").
  */
 export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' | 'reset' }) {
   const uiTheme = useStore((s) => s.uiTheme);
@@ -80,7 +88,9 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
   // A reset link arrives as /reset-password?token=…, or ?error=INVALID_TOKEN once used or expired
   const [token] = useState(() => initialMode === 'reset' ? new URLSearchParams(window.location.search).get('token') : null);
   const [mode, setMode] = useState<Mode>(initialMode === 'reset' ? (token ? 'reset' : 'forgot') : 'signin');
-  const [sentFor, setSentFor] = useState<Link>('verify');
+  const [code, setCode] = useState('');
+  const [codeStatus, setCodeStatus] = useState<CodeStatus>('idle');
+  const clearCode = useRef<number | undefined>(undefined);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -96,6 +106,8 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
   useEffect(() => {
     if (initialMode === 'reset') window.history.replaceState(null, '', '/projects');
   }, [initialMode]);
+
+  useEffect(() => () => window.clearTimeout(clearCode.current), []);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -115,16 +127,48 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
     setConfirm('');
   };
 
-  const showSent = (link: Link) => {
-    setSentFor(link);
-    goTo('sent');
+  /** After a code or reset link goes out: its step, with Resend waiting a little */
+  const resetCode = () => {
+    window.clearTimeout(clearCode.current);
+    setCode('');
+    setCodeStatus('idle');
+  };
+
+  const showStep = (next: 'code' | 'sent') => {
+    goTo(next);
     setPassword('');
+    resetCode();
     setWait(RESEND_AFTER);
   };
 
-  const sendLink = (link: Link) => link === 'verify'
-    ? authClient.sendVerificationEmail({ email, callbackURL: returnUrl() })
-    : authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
+  const sendCode = () => authClient.emailOtp.sendVerificationOtp({ email, type: 'email-verification' });
+  const sendReset = () => authClient.requestPasswordReset({ email, redirectTo: '/reset-password' });
+
+  // The right code confirms the address and signs in; land where this sign-in was for.
+  // A wrong one shakes, stays a moment, then clears for the next try.
+  const verify = async (otp: string) => {
+    if (busy || otp.length !== CODE_LENGTH) return;
+    window.clearTimeout(clearCode.current);
+    setBusy(true);
+    setError(null);
+    setCodeStatus('loading');
+    const { error: failure } = await authClient.emailOtp.verifyEmail({ email, otp });
+    if (!failure) {
+      setCodeStatus('success');
+      return window.location.replace(returnUrl());
+    }
+    setBusy(false);
+    setCodeStatus('error');
+    setError(emailError(failure));
+    clearCode.current = window.setTimeout(() => { setCode(''); setCodeStatus('idle'); }, WRONG_CODE_MS);
+  };
+
+  // Typing again starts a fresh try
+  const typeCode = (next: string) => {
+    if (codeStatus === 'error') { window.clearTimeout(clearCode.current); setCodeStatus('idle'); }
+    if (error) setError(null);
+    setCode(next);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -137,10 +181,16 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
       const { error: failure } = await authClient.signIn.email({ email, password, callbackURL });
       // Signed in: the gate shows the page this sign-in was for (without an old ?error=)
       if (!failure) return window.location.replace(callbackURL);
+      // Not confirmed yet: send a code and ask for it
+      if (failure.code === 'EMAIL_NOT_VERIFIED') {
+        const { error: sendFailure } = await sendCode();
+        setBusy(false);
+        showStep('code');
+        if (sendFailure) setError(emailError(sendFailure));
+        return;
+      }
       setBusy(false);
-      // Not verified yet: Better Auth has already sent a fresh link
-      if (failure.code === 'EMAIL_NOT_VERIFIED') showSent('verify');
-      else setError(emailError(failure));
+      setError(emailError(failure));
       return;
     }
 
@@ -148,17 +198,18 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
       const name = `${firstName.trim()} ${lastName.trim()}`.trim() || email.split('@')[0]!;
       const { error: failure } = await authClient.signUp.email({ name, email, password, callbackURL });
       setBusy(false);
-      // A taken email answers the same (its owner gets an email instead)
+      // The code is already on its way. A taken email answers the same (its owner gets an
+      // email instead), so this can't be used to find out who has an account.
       if (failure) setError(emailError(failure));
-      else showSent('verify');
+      else showStep('code');
       return;
     }
 
     if (mode === 'forgot') {
-      const { error: failure } = await sendLink('reset');
+      const { error: failure } = await sendReset();
       setBusy(false);
       if (failure) setError(emailError(failure));
-      else showSent('reset');
+      else showStep('sent');
       return;
     }
 
@@ -173,11 +224,13 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
     }
   };
 
+  // A fresh code, or a fresh reset link
   const resend = async () => {
     setBusy(true);
     setError(null);
-    const { error: failure } = await sendLink(sentFor);
+    const { error: failure } = await (mode === 'code' ? sendCode() : sendReset());
     setBusy(false);
+    resetCode();
     if (failure) setError(emailError(failure));
     else setWait(RESEND_AFTER);
   };
@@ -207,7 +260,7 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
       </div>
 
       <main className="relative w-full max-w-[400px] bg-ds-surface rounded-ds-popover border border-ds-hairline px-[32px] pt-[32px] pb-[28px] flex flex-col items-center gap-[20px]">
-        {mode === 'sent' ? (
+        {mode === 'code' || mode === 'sent' ? (
           <div className="flex items-center justify-center w-[44px] h-[44px] rounded-ds-control bg-ds-control text-ds-fg-strong">
             <IconLetter className="w-[20px] h-[20px]" />
           </div>
@@ -220,14 +273,44 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
 
         <div className="flex flex-col items-center gap-[6px] w-full">
           <h1 className="text-ds-heading text-ds-fg-strong text-center">{HEADING[mode]}</h1>
-          {mode === 'sent' && (
+          {(mode === 'code' || mode === 'sent') && (
             <p className="text-ds-value text-ds-fg-muted text-center break-words max-w-full">
-              Link sent to <span className="text-ds-fg-strong">{email}</span>
+              {mode === 'code' ? 'Code sent to ' : 'Link sent to '}<span className="text-ds-fg-strong">{email}</span>
             </p>
           )}
         </div>
 
-        {mode === 'sent' ? (
+        {/* Google first, then the email form below it */}
+        {(mode === 'signin' || mode === 'signup') && (
+          <>
+            <Button size="lg" className="w-full" icon={<IconGoogle className="w-[14px] h-[14px]" />} disabled={busy} onClick={google}>
+              Continue with Google
+            </Button>
+
+            {emailOn && (
+              <div className="w-full flex items-center gap-[10px]">
+                <Divider className="my-0 flex-1 w-auto" />
+                <span className="text-ds-caption text-ds-fg-subtle">or</span>
+                <Divider className="my-0 flex-1 w-auto" />
+              </div>
+            )}
+          </>
+        )}
+
+        {mode === 'code' && (
+          <form className="w-full flex flex-col gap-[12px]" onSubmit={(e) => { e.preventDefault(); void verify(code); }}>
+            {/* Six boxes; the sixth digit sends it, so Verify is only for an unchanged retry */}
+            <CodeInput
+              aria-label="6-digit code" length={CODE_LENGTH} autoFocus
+              value={code} onChange={typeCode} onComplete={(otp) => void verify(otp)} status={codeStatus}
+            />
+            <Button type="submit" size="lg" variant="accent" className="w-full" disabled={busy || code.length !== CODE_LENGTH}>
+              Verify
+            </Button>
+          </form>
+        )}
+
+        {mode === 'code' || mode === 'sent' ? (
           <Button size="lg" className="w-full" disabled={busy || wait > 0} onClick={resend}>
             {wait > 0 ? `Resend in ${wait}s` : 'Resend'}
           </Button>
@@ -271,22 +354,6 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
               {SUBMIT[mode]}
             </Button>
           </form>
-        )}
-
-        {(mode === 'signin' || mode === 'signup') && (
-          <>
-            {emailOn && (
-              <div className="w-full flex items-center gap-[10px]">
-                <Divider className="my-0 flex-1 w-auto" />
-                <span className="text-ds-caption text-ds-fg-subtle">or</span>
-                <Divider className="my-0 flex-1 w-auto" />
-              </div>
-            )}
-
-            <Button size="lg" className="w-full" icon={<IconGoogle className="w-[14px] h-[14px]" />} disabled={busy} onClick={google}>
-              Continue with Google
-            </Button>
-          </>
         )}
 
         {error && <p role="alert" className="text-ds-value text-ds-danger text-center -mt-[4px]">{error}</p>}

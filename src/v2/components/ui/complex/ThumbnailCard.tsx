@@ -42,7 +42,7 @@ export function ThumbnailCard({ thumbnail, title, meta, selected = false, onClic
         {meta && <span className="-mt-[4px] text-ds-caption font-normal text-ds-fg-subtle truncate max-w-full">{meta}</span>}
       </button>
       {actions && (
-        <div className={cn("absolute top-[8px] right-[8px] flex gap-[4px] transition-opacity", actionsOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}>
+        <div className={cn("absolute top-[8px] right-[8px] flex gap-[4px] transition-opacity", actionsOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100")}>
           {actions}
         </div>
       )}

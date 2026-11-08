@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emailSignIn, sendEmail } from './email';
 import type { Env } from './env';
 
-const EMAIL = { subject: 'Verify your email', html: '<p>hi</p>', text: 'hi', link: 'https://dottra.app/x' };
+const EMAIL = { subject: 'Verify your email', html: '<p>hi</p>', text: 'hi', secret: 'https://dottra.app/x' };
 
 /** Sends once with a stubbed fetch and returns the JSON body that went to Resend */
 async function sentBody(env: Partial<Env>): Promise<Record<string, unknown>> {

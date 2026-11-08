@@ -1,8 +1,24 @@
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
+import { emailOTP } from 'better-auth/plugins';
 import type { Env } from './env';
 import { emailSignIn, sendEmail } from './email';
-import { changeEmail, existingAccount, resetPassword, verifyEmail } from './emails';
+import { changeEmail, existingAccount, resetPassword, verificationCode, verifyEmail } from './emails';
 import { inBackground } from './execution';
+
+/**
+ * The email-code plugin's other routes (sign-in by code, resets and email changes by code).
+ * Dottra uses codes only to confirm a new account; resets and email changes stay on links.
+ */
+const UNUSED_CODE_ROUTES = [
+  '/sign-in/email-otp',
+  '/email-otp/check-verification-otp',
+  '/email-otp/request-password-reset',
+  '/forget-password/email-otp',
+  '/email-otp/reset-password',
+  '/email-otp/request-email-change',
+  '/email-otp/change-email',
+];
 
 /** What a verification token is for ("change-email-verification" when changing email) */
 function requestType(token: string): string | undefined {
@@ -46,7 +62,7 @@ function createAuth(env: Env) {
     // shows only Google (it asks GET /api/config).
     emailAndPassword: {
       enabled: email,
-      // No session until the address is verified; the verification link signs you in
+      // No session until the address is confirmed; the emailed code signs you in
       requireEmailVerification: true,
       // Left out while off: Better Auth sends resets whenever this is set, enabled or not
       sendResetPassword: email ? ({ user, url }) => sendEmail(env, user.email, resetPassword(url)) : undefined,
@@ -59,15 +75,40 @@ function createAuth(env: Env) {
     },
 
     emailVerification: {
-      // The same hook verifies new accounts and new addresses (change email)
+      // Links now only confirm a new address (change email); new accounts confirm with a code
       sendVerificationEmail: email ? ({ user, url, token }) => sendEmail(env, user.email,
         requestType(token) === 'change-email-verification' ? changeEmail(url, user.email) : verifyEmail(url)) : undefined,
-      sendOnSignUp: true,
-      // Signing in unverified sends a fresh link
-      sendOnSignIn: true,
+      // The code plugin sends sign-up's code; an unverified sign-in asks for one from the page
+      sendOnSignUp: false,
+      sendOnSignIn: false,
+      // The right code (or a change-email link) signs you in
       autoSignInAfterVerification: true,
-      expiresIn: 60 * 60 * 24, // 24 hours
+      expiresIn: 60 * 60 * 24, // 24 hours, for change-email links
+      // A code only confirms an account that isn't confirmed yet; for one that is, it would be a
+      // passwordless sign-in. Answers like a wrong code. Links never reach here when verified.
+      beforeEmailVerification: async (user) => {
+        if (user.emailVerified) throw new APIError('BAD_REQUEST', { message: 'Invalid OTP', code: 'INVALID_OTP' });
+      },
     },
+
+    // New accounts confirm their address with a 6-digit code (on only where email is on)
+    plugins: email ? [emailOTP({
+      otpLength: 6,
+      expiresIn: 60 * 10, // 10 minutes
+      allowedAttempts: 5,
+      storeOTP: 'hashed',
+      sendVerificationOnSignUp: true,
+      sendVerificationOTP: async ({ email: address, otp, type }) => {
+        if (type !== 'email-verification') return;
+        // Sign-up answers a taken email like a new one; its owner already gets "You already have
+        // a Dottra account", and a confirmed address never needs a code
+        const row = await env.DB.prepare('SELECT "emailVerified" FROM "user" WHERE "email" = ?')
+          .bind(address.toLowerCase()).first<{ emailVerified: number }>();
+        if (row?.emailVerified) return;
+        await sendEmail(env, address, verificationCode(otp, env.BETTER_AUTH_URL));
+      },
+    })] : [],
+    disabledPaths: UNUSED_CODE_ROUTES,
 
     user: {
       // The link goes to the new address; the email changes when it's opened

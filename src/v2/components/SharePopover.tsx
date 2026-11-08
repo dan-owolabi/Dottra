@@ -37,7 +37,7 @@ export function SharePopover({ open }: { open: boolean }) {
   return (
     <>
       <div className="flex flex-col gap-[2px] px-[2px]">
-        <p className="text-ds-label text-ds-popover-fg">Share Design</p>
+        <p className="text-ds-label text-ds-popover-fg">Share Pattern</p>
         <p className="text-ds-value text-ds-popover-fg-muted">Anyone with the link can view this version.</p>
       </div>
 

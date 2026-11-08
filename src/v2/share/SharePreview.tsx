@@ -47,7 +47,7 @@ export function SharePreview({ id }: { id: string }) {
   }, [state]);
 
   return (
-    <div data-theme={uiTheme} className="v2-root flex flex-col gap-[8px] p-[8px] h-screen w-screen overflow-hidden bg-ds-canvas text-ds-fg-strong">
+    <div data-theme={uiTheme} className="v2-root flex flex-col gap-[8px] p-[8px] h-dvh w-screen overflow-hidden bg-ds-canvas text-ds-fg-strong">
       <header className="shrink-0 flex items-center justify-between gap-[12px] bg-ds-surface rounded-ds-card pl-[19px] pr-[8px] py-[8px]">
         <Logo className="h-[15px] w-auto" />
         {state === 'ready' && !isPending && (
@@ -70,7 +70,7 @@ export function SharePreview({ id }: { id: string }) {
             )}
             {state === 'error' && (
               <>
-                <p className="text-ds-label text-ds-fg-muted">Couldn't load this design</p>
+                <p className="text-ds-label text-ds-fg-muted">Couldn't load this pattern</p>
                 <Button onClick={retry}>Retry</Button>
               </>
             )}

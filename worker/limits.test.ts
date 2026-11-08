@@ -65,9 +65,9 @@ describe('newShareId', () => {
 });
 
 describe('projectCreate', () => {
-  it('names a new project "Untitled project" by default', () => {
+  it('names a new project "Untitled pattern" by default', () => {
     const r = projectCreate.safeParse({ data: 'N4IgbiBcCMA0IBc' });
-    expect(r.success && r.data.name).toBe('Untitled project');
+    expect(r.success && r.data.name).toBe('Untitled pattern');
   });
 
   it('needs a design', () => {
