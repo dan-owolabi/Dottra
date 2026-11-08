@@ -147,3 +147,17 @@ The real bugs, sliders with no `step` and inputs that clamp mid-typing, only sho
 - From a reference (Orelin and others), take only structure and behaviour: what's in the menu, its order, where it opens, dividers between groups.
 - Build the visuals entirely from existing GridMotion tokens and components: the `ds-*` colours, type, radii, `PopoverPanel`, `Divider`, the dropdown row style.
 - Never add tokens or colours just to match a reference. If no existing token fits, ask before extending the design system.
+
+### A landing page shows the product; pattern backgrounds are not the product
+**What happened (8 Nov 2026):** For the dottra.app landing page I built a full-screen throwable pattern hero, then three cards, an export band and a closing band, each over its own live pattern. The user found it "overwhelming with too much pattern" and pointed to orelin.app for structure. Earlier the same day they had also turned down a window full of templates.
+**Then (same day):** I swung the other way, to calm editor screenshots with only the shot's canvas moving. The user found it "very boring": "I never said there shouldn't be any pattern." They pointed at mindcloud.co's hero and asked for an animated pattern behind it.
+**Rule:**
+- Before designing a landing page, open the reference the user names and write down its structure section by section: what each section holds, how many visuals it has, and where the buttons sit. Then follow that structure, and copy its mood as well (mindcloud: a bold gradient sky).
+- Patterns are Dottra's brand, so use them, but with one strong moment: a live pattern across the hero's background, kept clear of the text. Not a pattern in every section, and not none.
+- Below the hero, each section gets one visual at most, ideally the product (real editor shots, real output).
+- When feedback says "too much" or "boring", change the amount, not the whole direction. Ask which part to keep before swinging to the opposite.
+- Templates stay off the landing page unless the user asks for them.
+- A brand gradient flows within the brand colour. Mix the accent with the page colour (`color-mix(in oklab, accent N%, canvas)`), giving darker orange in dark and paler orange in light, so the sky flows. Black or white at one end reads as two bands.
+- Follow the reference's gradient literally (mindcloud: a dark band at the top, the brand colour, then the page). Ask for, or take, the exact proportions the user gives (the dark band was set to 15%), and ease every blend (smoothstep stops). A straight blend meeting a flat colour shows a band.
+- The user wants white text on the orange sky even where it's under 4.5:1. Say the number once, then do it their way.
+- Text over a gradient needs its contrast checked at every point it covers, in both themes. The accent is mid-luminance, so greys fail on it; use the strong text colour. Simulate the gradient (oklab) against the real element positions before picking stops.

@@ -230,6 +230,15 @@ export function GridBackdrop({ sequence = ALL, cellSize = 18, interactive = true
     const resize = new ResizeObserver(() => { build(); if (reduced) still(); });
     resize.observe(canvas);
 
+    // Scrolled away (the landing page's hero), the loop stops; it picks up from the page clock
+    const seen = new IntersectionObserver((entries) => {
+      if (reduced) return;
+      const visible = entries[entries.length - 1]?.isIntersecting ?? true;
+      if (visible && !frame) frame = requestAnimationFrame(loop);
+      else if (!visible && frame) { cancelAnimationFrame(frame); frame = 0; }
+    });
+    seen.observe(canvas);
+
     // The canvas sits behind the content, so follow the pointer on the window
     const onMove = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
@@ -247,6 +256,7 @@ export function GridBackdrop({ sequence = ALL, cellSize = 18, interactive = true
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
+      seen.disconnect();
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
     };

@@ -8,30 +8,34 @@ import { SHARE_PATH } from './v2/share/paths.ts'
 import { ProjectsPage } from './v2/projects/ProjectsPage.tsx'
 import { ProjectEditor } from './v2/projects/ProjectEditor.tsx'
 import { NewProject } from './v2/projects/NewProject.tsx'
+import { LandingPage } from './v2/landing/LandingPage.tsx'
 import { decodeSharePayload } from './core/share.ts'
 import { useStore } from './store'
 import { applySharePayload } from './store/shareApply.ts'
 
 // ── Routes ─────────────────────────────────────────────────────────────────────
+//   /          landing page           (public; signed in or out)
 //   /projects  dashboard              (sign-in)
 //   /p/<id>    a project in the editor (sign-in, owner only)
 //   /new       creates a project, then opens it (?s=<share id> or a legacy ?share= to start from one)
 //   /s/<id>    public, read-only preview of a shared design
 //   /reset-password?token=…  choose a new password from an emailed link (signed in or out)
-// Anything else goes to /projects (the landing page will take "/" later). Local dev also keeps
-// v1 at "/" and the design-system page; import.meta.env.DEV keeps both out of production.
+// Anything else goes to /projects. Local dev also keeps v1 at "/v1" and the design-system page;
+// import.meta.env.DEV keeps both out of production.
 const DEV = import.meta.env.DEV;
 const path = window.location.pathname;
 const params = new URLSearchParams(window.location.search);
 
 const shareMatch = SHARE_PATH.exec(path);
 const projectMatch = /^\/p\/([0-9a-f-]{36})\/?$/.exec(path);
+// An old "/?share=" link isn't the landing page: it's handled with unknown paths below
+const isLanding = path === '/' && !params.has('share');
 const isProjects = path === '/projects';
 const isNew = path === '/new';
 const isReset = path === '/reset-password';
 const isDesignSystem = DEV && path === '/v2/design-system';
-const isV1 = DEV && path === '/';
-const known = shareMatch || projectMatch || isProjects || isNew || isReset || isDesignSystem || isV1;
+const isV1 = DEV && path === '/v1';
+const known = shareMatch || projectMatch || isLanding || isProjects || isNew || isReset || isDesignSystem || isV1;
 
 if (!known) {
   // An old ?share= link (the whole design in the URL) becomes a new project from it
@@ -54,7 +58,8 @@ if (shareMatch) useStore.setState({ isPlaying: true });
 
 // ── Render ─────────────────────────────────────────────────────────────────────
 const page =
-  shareMatch ? <SharePreview id={shareMatch[1]!} />
+  isLanding ? <LandingPage />
+  : shareMatch ? <SharePreview id={shareMatch[1]!} />
   : projectMatch ? <AuthGate><ProjectEditor id={projectMatch[1]!} /></AuthGate>
   : isProjects ? <AuthGate><ProjectsPage /></AuthGate>
   : isNew ? <AuthGate><NewProject /></AuthGate>

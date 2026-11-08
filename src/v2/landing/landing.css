@@ -1,0 +1,23 @@
+/*
+ * The landing page's bento loops: CSS only, opacity and transform only (CLAUDE.md), one 8s cycle.
+ * Every element's resting style is its finished state, so with motion reduced (animations off)
+ * the cards show the result: all steps done, "Copied", "Saved".
+ */
+
+/* Export steps: each rises in at its own point in the cycle, all clear together at the end */
+@keyframes bento-in-1 { 0%, 6% { opacity: 0; transform: translateY(6px); } 12%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+@keyframes bento-in-2 { 0%, 28% { opacity: 0; transform: translateY(6px); } 34%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+@keyframes bento-in-3 { 0%, 50% { opacity: 0; transform: translateY(6px); } 56%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.bento-in-1 { animation: bento-in-1 8s cubic-bezier(0.2, 0, 0, 1) infinite; }
+.bento-in-2 { animation: bento-in-2 8s cubic-bezier(0.2, 0, 0, 1) infinite; }
+.bento-in-3 { animation: bento-in-3 8s cubic-bezier(0.2, 0, 0, 1) infinite; }
+
+/* A label that gives way to another (Copy → Copied, Saving → Saved), stacked in one grid cell */
+@keyframes bento-swap-out { 0%, 40% { opacity: 1; } 46%, 92% { opacity: 0; } 98%, 100% { opacity: 1; } }
+@keyframes bento-swap-in { 0%, 40% { opacity: 0; transform: translateY(3px); } 46%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: none; } }
+.bento-swap-out { opacity: 0; animation: bento-swap-out 8s ease-out infinite; }
+.bento-swap-in { animation: bento-swap-in 8s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bento-in-1, .bento-in-2, .bento-in-3, .bento-swap-out, .bento-swap-in { animation: none; }
+}

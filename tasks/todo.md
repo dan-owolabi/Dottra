@@ -4982,3 +4982,125 @@ Not verified:
 - A real phone
 - Heading contrast: `fg-subtle` on white is 2.8:1, just under 3:1 for large text (dark passes at 3.9:1)
 - "Seen" is per browser: a new device shows the welcome once more
+
+### Follow-up: bigger empty state cards (8 Nov 2026)
+- [x] Cards 176 → 240px (row max 490px); on phones they still shrink to fit (158px at 375)
+- [x] The art scales with the card (container query units on the card), so it fills the bigger card and still fits on phones
+- Checked: 240×240 at 1280 in light and dark; 375 with no sideways scroll and the art inside the card; eslint clean, tsc app 91 (baseline), no console errors
+- Padding stays 14px: 16px made Blank's line wrap on phones
+
+## Landing page at dottra.app (8 Nov 2026)
+
+Three passes:
+1. A Showroom split with a window of live templates. Turned down: no templates on the landing page.
+2. A full-screen throwable pattern plus four live pattern sections. Turned down: "overwhelming with too much pattern". The lesson is in lessons.md.
+3. Rebuilt on orelin.app's structure. This is the current version.
+
+The fluid-interactions skill is installed in `.claude/skills/fluid-interactions` and nothing uses it now (the throw went with pass 2).
+
+- [x] `/` is the landing page (`src/v2/landing/LandingPage.tsx`), public. Old `/?share=` links still go to `/new?share=`. Dev v1 moved to `/v1`
+- [x] Sticky header: logo, How it works and FAQ links (hidden on phones), Sign in / Open patterns, Start a pattern (hidden on phones; the hero has it)
+- [x] Hero: centred two-tone headline (`text-ds-hero` 56px, new token), one line, Start a pattern, then one framed shot of the real editor. `EditorShot.tsx` lays a canvas over the shot's artwork area and plays the same design (Ripple) live through the export renderer. It's the only thing on the page that moves; it stops offscreen and is still under reduced motion
+- [x] How it works: three rows (Pick the marks / Set the motion / Export), each a text card beside a crop of the real editor
+- [x] FAQ (`Faq.tsx`): four native `<details>` items, only facts (no pricing or usage-rights claims)
+- [x] Closing card and footer
+- [x] Removed from pass 2: ThrowField, gestures/physics (and its tests), and the GridBackdrop offscreen change (reverted)
+
+Shots (`public/landing/{editor,marks,motion,export}-{light,dark}.png`, 1440×900 at 2×, 117–140 KB each):
+- Captured from the local dev server with Playwright and the cached Chromium. The script is in the session scratchpad, not the repo.
+- Steps: dev sign-in as A; set the theme and A's onboarding-seen key; open `/new?template=backdrop-ripple`; fold the templates column; find the artwork's bounds from the canvas pixels; hide the canvas and shoot the editor; clip the Marks and Motion sections and the open Export panel; delete the pattern it made.
+- After recapturing, update `CANVAS_AREA` in LandingPage.tsx. The artwork was at 188,148 (660×659), padded to 184,144 (668×668) in the 1440×900 shot.
+
+Checked:
+- tsc app 91 (baseline), worker 0; eslint clean; vitest 188
+- 1440, 1280, 768 and 375, light and dark: no sideways scroll; one canvas on the page, and it plays inside the editor shot; header links land below the sticky header (scroll-mt 88px)
+- FAQ opens by click and by Enter on the focused question
+- Signed out, Start a pattern opens sign-in at /new; signed in, the header and footer read Open patterns; no console errors; A has no leftover pattern from the capture
+
+Not verified:
+- Reduced motion live (still frame by code)
+- A real phone
+- Retina sharpness on a real 2× screen (the shots are 2×)
+
+### Hero rebuilt on mindcloud.co's (8 Nov 2026, pass 4)
+The user found pass 3 "very boring" ("I never said there shouldn't be any pattern") and asked for mindcloud.co's hero with Dottra's content and an animated pattern behind it.
+
+- [x] `src/v2/landing/Hero.tsx`:
+  - The sky is a gradient built only from DS tokens: `ds-popover` to `ds-accent` to `ds-canvas`, so the bottom meets the page in either theme.
+  - The `GridBackdrop` (Ripple, Flow, Clouds) is drawn in white by pointing its colour tokens at `--ds-on-accent` on a wrapper. It's masked clear of the text and fades out at the bottom.
+  - Faint lines mark the content column's edges.
+  - The header is transparent over the sky, with text links.
+  - Then the pill linking to How it works, the two-line headline and the paragraph.
+- [x] Mindcloud's prompt card became "Start with": a mark picker (Dot / Dash / Cross / Diamond) plus a round Start button.
+  - Picking a mark switches the sky's pattern to it (`GridBackdrop` has a new `mark` prop).
+  - Start goes to `/new?mark=<mark>`. `NewProject` → `defaultDesign(mark)` only accepts the 4 marks, via `startMark.ts` (2 tests).
+- [x] Mindcloud's "Trusted by" row became "Exports to": MP4, GIF, PNG, SVG, CSS, React.
+- [x] `GridBackdrop` stops its loop while offscreen.
+- [x] The editor shot moved out of the hero to the first section under it. How it works, FAQ, the closing card and the footer are unchanged.
+
+Checked:
+- tsc app 91 (baseline), worker 0; eslint clean; vitest 190 (188 + 2)
+- 1440 light, 375 dark: no sideways scroll; the sky blends into the page; the dots play and clear behind the text
+- White text contrast over the gradient, computed: the paragraph's worst point is about 4.6:1 (white at 80%), headline line 2 about 6.7:1, the pill on the dark top 17:1
+- Picking Cross switched the sky to crosses
+- `/new?mark=cross` created a pattern whose Marks type is Cross (test pattern deleted)
+- No console errors
+
+Not verified:
+- Reduced motion live
+- A real phone
+- 768 and 1024 widths: only 1222 (the pane's own width), 1440 and 375 were looked at
+
+### Sections from Pryzm, Raycast and mindcloud; the sky reworked (9 Nov 2026, pass 5)
+- [x] Hero sky (`Sky.tsx`), after several rounds with the user:
+  - A dark orange (accent 30% + black) over the top 15%, the accent through the middle, then the page colour. Both blends are eased with smoothstep stops.
+  - White text throughout.
+  - The landing has its own pattern looks (`hive`, `shards`, `tide` in backdrops.ts, not in sign-in's BACKDROPS), drawn faintly in the page colour.
+  - Primary and secondary buttons replace the mark card. `/new?mark=` was removed again.
+- [x] `LivePattern.tsx`: one export-renderer canvas (pauses offscreen, still under reduced motion), used by the editor shot, the graph and the code panel.
+- [x] Editor shot plus "Open the editor →" (Pryzm, "Try the Studio").
+- [x] How it works as a graph (Pryzm, "Wire it up as a graph"):
+  - The Marks, Field and Motion nodes are real controls, wired with dashed curves into a live Pattern preview.
+  - The wires are measured from the ports; on phones the nodes stack and the wires hide.
+- [x] Value tiles: Live, In the browser, Saved, Shareable (Raycast).
+- [x] Ship it as code (Pryzm, "Embed"): a live pattern with the real `DottraCanvas` usage. ReactExporter writes a self-contained file.
+- [x] FAQ in Pryzm's two columns, all answers open.
+- [x] Closing card in the brand colour with the `tide` look (mindcloud).
+- [x] Footer with columns and "Runs in your browser" (mindcloud and Pryzm).
+- [x] Removed: the three Orelin rows and their crop images (`marks`, `motion`, `export` PNGs).
+
+Checked:
+- tsc app 91 (baseline), worker 0; eslint clean; vitest 190 (`previewState`: every graph combination builds; the template state loads)
+- 1440 light and dark, 375 dark: no sideways scroll; the graph's wires meet the ports; picking Cross, Radial and Spiral redraws the preview; the sky blends smoothly
+
+Contrast (simulated):
+- Header and headline pass.
+- The white paragraph and pill on the full orange are about 3.7:1, under 4.5:1. That's the user's choice of white text.
+
+Not verified:
+- Reduced motion live
+- A real phone
+- 768 and 1024 widths
+
+### mindcloud's sky, studied at the source; Raycast's bento (9 Nov 2026, pass 6)
+- [x] The sky (`Sky.tsx`) is rebuilt from mindcloud's live CSS:
+  - **The gradient:** `radial-gradient(201.67% 105.6% at 50% -6.34%)`, a wide ellipse just above the top, so the bands curve like a dome. Six stops at mindcloud's positions, in orange: accent with black at 10%, 20% and 55%, then the accent, then accent with the page colour at 55%, then the page.
+  - **The mask:** solid to 72%, 70% at 84%, clear at 100%.
+  - **The light beam:** our own shape; mindcloud's recipe (12% opacity, 56px blur, plus-lighter).
+  - **The hero:** 860px tall on desktop, with content at mindcloud's proportions of the sky (pill 25%, headline 34%, paragraph 50%, buttons 60%, formats at the bottom).
+  - **The pattern:** fades out towards the top.
+- [x] A Raycast-style bento (`Bento.tsx` and `landing.css`) replaces the value tiles, acting out real features:
+  - **Export:** a format list, a live preview, and steps that tick in.
+  - **Share:** a link that copies, and its read-only preview.
+  - **Autosave:** the patterns list, with "Saving" giving way to "Saved" and times written by `editedAgo`.
+  - **Motion:** CSS keyframes, opacity and transform only, in an 8s loop. With reduced motion everything shows finished.
+- [x] Wide previews use denser grids (`graphState` side 72 or 64) so their marks stay small.
+
+Checked:
+- tsc app 91, eslint clean, vitest 190
+- 1440 light and dark, 375 dark: the dome reads smoothly in both themes; the closing card uses the same dome; the bento loop timeline was sampled each second (steps 1→2→3, clear, repeat; the swaps flip); no sideways scroll; no console errors
+
+Not verified:
+- Reduced motion live
+- Tablet widths
+- A real phone

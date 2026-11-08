@@ -1,7 +1,10 @@
 import type { FieldType } from '../../../core/field';
 import type { MarkType } from '../../../core/marks';
 
-export type BackdropVariant = 'ripple' | 'flow' | 'radar' | 'scan' | 'clouds' | 'lattice';
+export type BackdropVariant =
+  | 'ripple' | 'flow' | 'radar' | 'scan' | 'clouds' | 'lattice'
+  /** The landing page's own looks, so it doesn't repeat sign-in's (not in BACKDROPS) */
+  | 'tide' | 'hive' | 'shards';
 
 /** The backgrounds, in the order the sign-in page shows them. Each has a matching template (src/store/slices/template.ts). */
 export const BACKDROPS: { value: BackdropVariant; label: string }[] = [
@@ -51,4 +54,12 @@ export const RECIPES: Record<BackdropVariant, Recipe> = {
   clouds:  { mark: 'dot', timing: 'turbulence-noise', period: 8, travel: 8, jitter: 0, crest: 0.6, wave: 'breathe', spin: 0, rest: 0.08, peak: 0.5, dim: 0.22, hot: 0.97 },
   // Diamonds; diamond-shaped rings travel out from the centre
   lattice: { mark: 'diamond', timing: 'distance-manhattan', period: 5, travel: 2.8, jitter: 0.08, crest: 0.12, wave: 'pulse', spin: 0, rest: 0.16, peak: 0.58, dim: 0.3, hot: 0.82 },
+
+  // ── The landing page's (dottra.app): marks and fields sign-in never uses ──
+  // Dashes in wave bands; each band swells and turns its dashes upright as it passes
+  tide:    { mark: 'dash', timing: 'wave-noise', period: 7, travel: 5, jitter: 0.2, crest: 0.3, wave: 'breathe', spin: 90, rest: 0.34, peak: 0.78, dim: 0.24, hot: 0.92 },
+  // Hexagons; square rings travel out from the centre
+  hive:    { mark: 'hexagon', timing: 'distance-chebyshev', period: 5.2, travel: 3, jitter: 0.08, crest: 0.14, wave: 'pulse', spin: 30, rest: 0.14, peak: 0.52, dim: 0.28, hot: 0.86 },
+  // Triangles; a beam sweeps round the centre and turns them as it passes
+  shards:  { mark: 'triangle', timing: 'radial-angle', period: 7, travel: 7, jitter: 0.1, crest: 0.24, wave: 'trail', spin: 60, rest: 0.16, peak: 0.5, dim: 0.26, hot: 0.88 },
 };
