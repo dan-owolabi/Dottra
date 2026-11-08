@@ -12,6 +12,11 @@ BETTER_AUTH_SECRET=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
+# Resend (account emails). Leave empty to print the links in the dev server terminal instead.
+# Without a verified domain, Resend only delivers to your own Resend account's address.
+RESEND_API_KEY=
+EMAIL_FROM=Dottra <onboarding@resend.dev>
+
 # Local test account for POST /api/dev/test-sign-in (development only)
 DEV_TEST_EMAIL=test@gridmotion.test
 DEV_TEST_PASSWORD=

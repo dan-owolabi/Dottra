@@ -128,19 +128,19 @@ export function ExportPanel({ onClose }: ExportPanelProps) {
       const canvas = renderToCanvas(cfg, width, height, scaleN);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG encoding failed');
-      triggerDownload(blob, `gridmotion-${ts}.png`);
+      triggerDownload(blob, `dottra-${ts}.png`);
     } else if (staticFormat === 'SVG') {
       const svg = exportToSvg(cfg, width, height);
-      triggerDownload(new Blob([svg], { type: 'image/svg+xml' }), `gridmotion-${ts}.svg`);
+      triggerDownload(new Blob([svg], { type: 'image/svg+xml' }), `dottra-${ts}.svg`);
     } else if (staticFormat === 'React') {
       const tsx = generateReactComponent(
         cfg, computeExportDelays(cfg), reactWidth, reactHeight, includeAnimation === 'Include',
         s.animationType, s.duration, s.easing, s.amplitude,
       );
-      triggerDownload(new Blob([tsx], { type: 'text/plain' }), `gridmotion-${ts}.tsx`);
+      triggerDownload(new Blob([tsx], { type: 'text/plain' }), `dottra-${ts}.tsx`);
     } else {
       const html = generateCssLoader(cfg, computeExportDelays(cfg), s.animationType, s.duration, s.easing, s.amplitude);
-      triggerDownload(new Blob([html], { type: 'text/html' }), `gridmotion-${ts}.html`);
+      triggerDownload(new Blob([html], { type: 'text/html' }), `dottra-${ts}.html`);
     }
     onClose?.();
   }
@@ -170,7 +170,7 @@ export function ExportPanel({ onClose }: ExportPanelProps) {
     const blob = await encode(rendered, cfg, setProgress);
     if (controller.signal.aborted) return;
 
-    triggerDownload(blob, `gridmotion-${Date.now()}.${animFormat}`);
+    triggerDownload(blob, `dottra-${Date.now()}.${animFormat}`);
     onClose?.();
   }
 

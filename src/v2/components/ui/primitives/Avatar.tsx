@@ -27,7 +27,8 @@ function gradientFor(seed: string) {
 }
 
 /**
- * A person as a gradient circle, one of eight gradients picked by their id. No photo: the
+ * A person as a gradient circle, one of eight gradients picked by their id, with an inner
+ * shadow (ds-shadow-avatar) so it reads as a lit, raised disc. No photo: the
  * app's COEP header (needed by video export) blocks cross-origin images such as Google
  * profile pictures. Decorative: the surrounding control carries the person's name.
  */
@@ -36,7 +37,7 @@ export function Avatar({ seed, size = 'sm', className }: AvatarProps) {
     <span
       aria-hidden="true"
       className={cn(
-        "shrink-0 inline-block rounded-full bg-linear-to-b",
+        "shrink-0 inline-block rounded-full bg-linear-to-b shadow-ds-avatar",
         gradientFor(seed ?? ''),
         size === 'sm' ? "w-[30px] h-[30px]" : "w-[40px] h-[40px]",
         className

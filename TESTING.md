@@ -1,4 +1,4 @@
-# GridMotion — Testing
+# Dottra — Testing
 
 This document defines what to test, how to test it, and the minimum bar before any phase is considered done.
 

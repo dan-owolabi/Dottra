@@ -177,6 +177,102 @@ export const TEMPLATES: readonly Template[] = [
     activateMask: 'none',
   },
 
+  // ── Type A: the sign-in backgrounds (src/v2/components/auth/GridBackdrop.tsx) ──
+  // The same looks in the editor's terms. The backgrounds also react to the pointer and
+  // light only a band of marks at a time, which templates can't express.
+
+  {
+    id: 'backdrop-ripple',
+    name: 'Ripple',
+    category: 'A',
+    grid: { rows: 48, cols: 48 },
+    marks: { type: 'dot', rotation: 0, opacity: 1, dashOptions: DASH_OPT },
+    size: { sizeMode: 'fixed', sizeConfig: { fixedSize: 0.4, minSize: 0.1, maxSize: 1.0, sizeCurve: 'linear', sizePowerGamma: 2, coverageBaseSize: 0.72, coverageGamma: 1, coverageThreshold: null } },
+    field: { fieldType: 'distance-euclidean', origin: CENTER, modifiers: NO_MODS },
+    motion: { animationType: 'ripple', duration: 4.8, delayStep: 0.55, easing: 'ease-out', amplitude: 1, jitter: 0.03 },
+    color: DEFAULT_COLOR,
+    activateMask: 'all',
+  },
+
+  {
+    id: 'backdrop-flow',
+    name: 'Flow',
+    category: 'A',
+    grid: { rows: 40, cols: 40 },
+    marks: { type: 'dash', rotation: 0, opacity: 1, dashOptions: { length: 0.7, thickness: 2, cap: 'round' } },
+    size: { sizeMode: 'fixed', sizeConfig: { fixedSize: 0.85, minSize: 0.1, maxSize: 1.0, sizeCurve: 'linear', sizePowerGamma: 2, coverageBaseSize: 0.72, coverageGamma: 1, coverageThreshold: null } },
+    field: {
+      fieldType: 'flow-noise',
+      origin: CENTER,
+      modifiers: NO_MODS,
+      flowNoise: { scale: 2.4, octaves: 3, persistence: 0.5, lacunarity: 2.0, seed: 11 },
+    },
+    motion: { animationType: 'wave', duration: 6, delayStep: 0.6, easing: 'ease-in-out', amplitude: 0.8, jitter: 0.06 },
+    color: DEFAULT_COLOR,
+    activateMask: 'all',
+  },
+
+  {
+    id: 'backdrop-radar',
+    name: 'Radar',
+    category: 'A',
+    grid: { rows: 40, cols: 40 },
+    marks: { type: 'cross', rotation: 0, opacity: 1, dashOptions: { length: 0.6, thickness: 2, cap: 'round' } },
+    size: { sizeMode: 'fixed', sizeConfig: { fixedSize: 0.6, minSize: 0.1, maxSize: 1.0, sizeCurve: 'linear', sizePowerGamma: 2, coverageBaseSize: 0.72, coverageGamma: 1, coverageThreshold: null } },
+    // A full turn per cycle (delay step 1), so the beam has no seam
+    field: { fieldType: 'radial-angle', origin: CENTER, modifiers: NO_MODS },
+    motion: { animationType: 'glow', duration: 6, delayStep: 1, easing: 'linear', amplitude: 1, jitter: 0 },
+    color: DEFAULT_COLOR,
+    activateMask: 'all',
+  },
+
+  {
+    id: 'backdrop-scan',
+    name: 'Scan',
+    category: 'A',
+    grid: { rows: 40, cols: 40 },
+    marks: { type: 'pixel', rotation: 0, opacity: 1, dashOptions: DASH_OPT },
+    size: { sizeMode: 'fixed', sizeConfig: { fixedSize: 0.4, minSize: 0.1, maxSize: 1.0, sizeCurve: 'linear', sizePowerGamma: 2, coverageBaseSize: 0.72, coverageGamma: 1, coverageThreshold: null } },
+    field: { fieldType: 'directional-col', origin: CENTER, modifiers: NO_MODS },
+    motion: { animationType: 'glow', duration: 5.5, delayStep: 0.55, easing: 'ease-in-out', amplitude: 1, jitter: 0.05 },
+    color: DEFAULT_COLOR,
+    activateMask: 'all',
+  },
+
+  {
+    id: 'backdrop-clouds',
+    name: 'Clouds',
+    category: 'A',
+    grid: { rows: 56, cols: 56 },
+    marks: { type: 'dot', rotation: 0, opacity: 1, dashOptions: DASH_OPT },
+    size: {
+      sizeMode: 'field',
+      sizeConfig: { fixedSize: 0.72, minSize: 0.06, maxSize: 0.7, sizeCurve: 'ease', sizePowerGamma: 2, coverageBaseSize: 0.72, coverageGamma: 1, coverageThreshold: null },
+    },
+    field: {
+      fieldType: 'turbulence-noise',
+      origin: CENTER,
+      modifiers: NO_MODS,
+      noiseConfig: { ...NOISE_DEFAULTS, scale: 0.35, swirl: 0.5, complexity: 3, seed: 5 },
+    },
+    motion: { animationType: 'pulse', duration: 8, delayStep: 1, easing: 'ease-in-out', amplitude: 0.8, jitter: 0 },
+    color: DEFAULT_COLOR,
+    activateMask: 'all',
+  },
+
+  {
+    id: 'backdrop-lattice',
+    name: 'Lattice',
+    category: 'A',
+    grid: { rows: 40, cols: 40 },
+    marks: { type: 'diamond', rotation: 0, opacity: 1, dashOptions: DASH_OPT },
+    size: { sizeMode: 'fixed', sizeConfig: { fixedSize: 0.45, minSize: 0.1, maxSize: 1.0, sizeCurve: 'linear', sizePowerGamma: 2, coverageBaseSize: 0.72, coverageGamma: 1, coverageThreshold: null } },
+    field: { fieldType: 'distance-manhattan', origin: CENTER, modifiers: NO_MODS },
+    motion: { animationType: 'pulse', duration: 5, delayStep: 0.6, easing: 'ease-in-out', amplitude: 0.9, jitter: 0.02 },
+    color: DEFAULT_COLOR,
+    activateMask: 'all',
+  },
+
   // ── Type A: pre-generated pattern templates ───────────────────────────────
 
   {

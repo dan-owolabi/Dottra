@@ -1,13 +1,13 @@
-# GridMotion — Architecture
+# Dottra — Architecture
 
-This document records the system design decisions for GridMotion.
+This document records the system design decisions for Dottra.
 Do not second-guess or rewrite these decisions mid-build without an explicit architectural review.
 
 ---
 
 ## Overview
 
-GridMotion is a browser-based grid animation tool with three core systems:
+Dottra is a browser-based grid animation tool with three core systems:
 
 1. **Visual Editor** — grid construction, cell selection, mark rendering
 2. **Computation Engine** — field values, motion delays, formulas, masks

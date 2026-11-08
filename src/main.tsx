@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { AuthGate } from './v2/components/auth/AuthGate.tsx'
+import { SignInPage } from './v2/components/auth/SignInPage.tsx'
 import { SharePreview } from './v2/share/SharePreview.tsx'
 import { SHARE_PATH } from './v2/share/paths.ts'
 import { ProjectsPage } from './v2/projects/ProjectsPage.tsx'
@@ -16,6 +17,7 @@ import { applySharePayload } from './store/shareApply.ts'
 //   /p/<id>    a project in the editor (sign-in, owner only)
 //   /new       creates a project, then opens it (?s=<share id> or a legacy ?share= to start from one)
 //   /s/<id>    public, read-only preview of a shared design
+//   /reset-password?token=…  choose a new password from an emailed link (signed in or out)
 // Anything else goes to /projects (the landing page will take "/" later). Local dev also keeps
 // v1 at "/" and the design-system page; import.meta.env.DEV keeps both out of production.
 const DEV = import.meta.env.DEV;
@@ -26,9 +28,10 @@ const shareMatch = SHARE_PATH.exec(path);
 const projectMatch = /^\/p\/([0-9a-f-]{36})\/?$/.exec(path);
 const isProjects = path === '/projects';
 const isNew = path === '/new';
+const isReset = path === '/reset-password';
 const isDesignSystem = DEV && path === '/v2/design-system';
 const isV1 = DEV && path === '/';
-const known = shareMatch || projectMatch || isProjects || isNew || isDesignSystem || isV1;
+const known = shareMatch || projectMatch || isProjects || isNew || isReset || isDesignSystem || isV1;
 
 if (!known) {
   // An old ?share= link (the whole design in the URL) becomes a new project from it
@@ -46,7 +49,7 @@ if (isV1 && params.has('share')) {
   window.history.replaceState({}, '', window.location.pathname);
 }
 
-// Motion is what GridMotion is for: the share preview opens playing (projects set it on load)
+// Motion is what Dottra is for: the share preview opens playing (projects set it on load)
 if (shareMatch) useStore.setState({ isPlaying: true });
 
 // ── Render ─────────────────────────────────────────────────────────────────────
@@ -55,6 +58,7 @@ const page =
   : projectMatch ? <AuthGate><ProjectEditor id={projectMatch[1]!} /></AuthGate>
   : isProjects ? <AuthGate><ProjectsPage /></AuthGate>
   : isNew ? <AuthGate><NewProject /></AuthGate>
+  : isReset ? <SignInPage initialMode="reset" />
   : isDesignSystem && DesignSystemPage ? <Suspense><DesignSystemPage /></Suspense>
   : isV1 && App ? <Suspense><App /></Suspense>
   : null;

@@ -26,6 +26,6 @@ export function exportPresetJson(preset: Preset): void {
   const name = preset.name.replace(/[^a-z0-9]/gi, '-').toLowerCase();
   triggerDownload(
     new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' }),
-    `gridmotion-${name}-${preset.createdAt}.json`,
+    `dottra-${name}-${preset.createdAt}.json`,
   );
 }

@@ -26,6 +26,12 @@ export const HIDDEN_TEMPLATES = new Set([
 ]);
 
 export const GROUP_BY_TEMPLATE: Record<string, Exclude<TemplateGroup, 'all'>> = {
+  'backdrop-ripple': 'radial',
+  'backdrop-flow': 'flow',
+  'backdrop-radar': 'radial',
+  'backdrop-scan': 'flow',
+  'backdrop-clouds': 'flow',
+  'backdrop-lattice': 'radial',
   'dot-grid': 'blank',
   'pixel-grid': 'blank',
   'dash-grid': 'blank',

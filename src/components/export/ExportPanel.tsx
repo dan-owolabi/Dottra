@@ -118,14 +118,14 @@ export function ExportPanel() {
         const svgStr = exportToSvg(cfg, widthPx, heightPx);
         triggerDownload(
           new Blob([svgStr], { type: 'image/svg+xml' }),
-          `gridmotion-${ts}.svg`,
+          `dottra-${ts}.svg`,
         );
       } else if (format === 'png') {
         const canvas = renderToCanvas(cfg, widthPx, heightPx, scale);
         await new Promise<void>((resolve) => {
           canvas.toBlob((blob) => {
             if (blob) {
-              triggerDownload(blob, `gridmotion-${ts}.png`);
+              triggerDownload(blob, `dottra-${ts}.png`);
             }
             resolve();
           }, 'image/png');
@@ -136,13 +136,13 @@ export function ExportPanel() {
           cfg, delayValues, reactWidth, reactHeight, includeAnimation,
           s.animationType, s.duration, s.easing, s.amplitude,
         );
-        triggerDownload(new Blob([tsx], { type: 'text/plain' }), `gridmotion-${ts}.tsx`);
+        triggerDownload(new Blob([tsx], { type: 'text/plain' }), `dottra-${ts}.tsx`);
       } else if (format === 'css') {
         const delayValues = computeExportDelays(cfg);
         const html = generateCssLoader(
           cfg, delayValues, s.animationType, s.duration, s.easing, s.amplitude,
         );
-        triggerDownload(new Blob([html], { type: 'text/html' }), `gridmotion-${ts}.html`);
+        triggerDownload(new Blob([html], { type: 'text/html' }), `dottra-${ts}.html`);
       }
     } finally {
       setLoading(false);

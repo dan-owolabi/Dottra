@@ -1,4 +1,4 @@
-# GridMotion — Claude Code Instructions
+# Dottra — Claude Code Instructions
 
 Read CONTEXT.md alongside this file at the start of every session.
 

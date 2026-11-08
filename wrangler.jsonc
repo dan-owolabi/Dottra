@@ -1,9 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "grid-motion",
+  "name": "app",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
+
+  // Served only at dottra.app (a domain on this Cloudflare account; deploy adds its DNS record and
+  // certificate). The workers.dev and preview addresses are off: sign-in only works at one origin.
+  "routes": [{ "pattern": "dottra.app", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
 
   // The SPA is static assets; only /api/* runs the Worker. Unknown paths (/s/abc, deep links)
   // fall back to index.html.
@@ -16,9 +22,9 @@
     {
       "binding": "DB",
       "database_name": "gridmotion",
-      // Set by `wrangler d1 create gridmotion` before the first deploy. Local dev uses its own
-      // SQLite under .wrangler/, never this database.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // The live database (created 7 Nov 2026, Western Europe). Local dev uses its own SQLite
+      // under .wrangler/, never this database.
+      "database_id": "c99fca28-d3a1-4032-94a3-eb43de2f726b",
       "migrations_dir": "migrations"
     }
   ],
@@ -33,11 +39,18 @@
   ],
 
   // Production values. Locally, .dev.vars overrides them (ENVIRONMENT=development, localhost URL).
-  // Secrets (BETTER_AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET) are set with
-  // `wrangler secret put`, never here.
+  // Secrets (BETTER_AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, RESEND_API_KEY) are set
+  // with `wrangler secret put`, never here. Sign-in stays Google-only until RESEND_API_KEY is set
+  // and EMAIL_FROM is on a domain verified in Resend (worker/email.ts emailSignIn).
   "vars": {
     "ENVIRONMENT": "production",
-    "BETTER_AUTH_URL": "https://grid-motion.workers.dev"
+    // The site's address. Google's OAuth client lists it as an origin, plus
+    // /api/auth/callback/google as a redirect.
+    "BETTER_AUTH_URL": "https://dottra.app",
+    // On dottra.app, verified in Resend (8 Nov 2026). Replies come back to hello@dottra.app, which
+    // Cloudflare Email Routing forwards to getdottra@gmail.com. Local dev overrides this with
+    // Resend's test sender in .dev.vars, so test sign-ups never email strangers from the real domain.
+    "EMAIL_FROM": "Dottra <hello@dottra.app>"
   },
 
   "observability": { "enabled": true }

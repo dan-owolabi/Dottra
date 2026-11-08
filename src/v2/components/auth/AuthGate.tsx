@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { authClient } from '../../../auth/client';
 import { useStore } from '../../../store';
 import { clearCloudPresets, switchToCloudPresets } from '../../cloud/presets';
@@ -13,13 +13,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { data: session, isPending } = authClient.useSession();
   const uiTheme = useStore((s) => s.uiTheme);
   const userId = session?.user.id;
+  // Better Auth re-checks the session after every sign-in or sign-up attempt, pending again
+  // while signed out. Only the first check blanks the screen; later ones keep the sign-in page
+  // mounted, so it keeps what it's showing ("Check your email", an error).
+  const [checked, setChecked] = useState(false);
+  if (!isPending && !checked) setChecked(true);
 
   useEffect(() => {
     if (userId) void switchToCloudPresets();
     else if (!isPending) clearCloudPresets();
   }, [userId, isPending]);
 
-  if (isPending) return <div data-theme={uiTheme} className="v2-root h-screen w-screen bg-ds-canvas" />;
+  if (isPending && !checked) return <div data-theme={uiTheme} className="v2-root h-screen w-screen bg-ds-canvas" />;
   if (!session) return <SignInPage />;
   return <>{children}</>;
 }

@@ -9,7 +9,8 @@ import { usePopover } from './ui/hooks/usePopover';
 import { Button } from './ui/primitives/Button';
 import { Divider } from './ui/primitives/Divider';
 import { Input } from './ui/primitives/Input';
-import { IconExportButton, IconFolder, IconShare } from './icons';
+import { IconChevronRight, IconExportButton, IconFolder, IconShare } from './icons';
+import { Logo } from './brand/Logo';
 
 const ICON = "w-[14px] h-[14px]";
 // Popovers drop below their button, right edges aligned
@@ -111,12 +112,17 @@ function ShareButton() {
   );
 }
 
+/** The long Export button from the design: fills the row beside Share, label left, chevron right */
 function ExportButton() {
   const { ref, open, toggle, close, stateClass } = usePopover();
   return (
-    <div ref={ref} className="relative">
-      <Button variant="accent" aria-haspopup="dialog" aria-expanded={open} icon={<IconExportButton className={ICON} />} onClick={toggle}>
-        Export
+    <div ref={ref} className="relative flex-1 min-w-0">
+      <Button variant="accent" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className="w-full justify-between px-[9px]">
+        <span className="flex items-center gap-[6px]">
+          <IconExportButton className={ICON} />
+          Export
+        </span>
+        <IconChevronRight className={ICON} />
       </Button>
       {/* Stays mounted so it keeps its settings and both transitions play */}
       <div role="dialog" aria-label="Export" inert={!open} className={`t-dropdown ${BELOW} z-50 ${stateClass}`} data-origin="top-right">
@@ -130,8 +136,8 @@ function ExportButton() {
 export function TopBar() {
   return (
     <header className="shrink-0 flex items-center gap-[10px] bg-ds-surface rounded-ds-card pl-[19px] pr-[15px] h-[48px]">
-      <a href={PROJECTS_URL} onClick={leaveToProjects} className="text-ds-label text-ds-fg-strong shrink-0">
-        GridMotion
+      <a href={PROJECTS_URL} onClick={leaveToProjects} className="shrink-0">
+        <Logo className="h-[15px] w-auto" />
       </a>
       <Divider orientation="vertical" className="h-[16px] mx-[4px]" />
       <a
@@ -148,8 +154,12 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-[8px] shrink-0">
         <SaveStatus />
 
-        <ShareButton />
-        <ExportButton />
+        {/* Share and Export keep the sidebar header's geometry they came from: together they span
+            the sidebar's content column below them (its 19px and 15px insets), Export taking the rest */}
+        <div className="flex items-center gap-[6px] w-[calc(var(--ds-sidebar-w)-34px)]">
+          <ShareButton />
+          <ExportButton />
+        </div>
       </div>
     </header>
   );

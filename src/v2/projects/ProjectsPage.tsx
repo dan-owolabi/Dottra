@@ -2,19 +2,24 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useStore } from '../../store';
 import { ApiError } from '../cloud/api';
-import { AccountMenu } from '../components/auth/AccountMenu';
 import { TooltipLayer } from '../components/ui/complex/Tooltip';
 import { Button } from '../components/ui/primitives/Button';
-import { Divider } from '../components/ui/primitives/Divider';
-import { IconFolder } from '../components/icons';
 import { deleteProject, duplicateProject, listProjects, NEW_PROJECT_URL, patchProject, type ProjectSummary } from './api';
 import { ProjectCard } from './ProjectCard';
+import { ProjectsRail } from './ProjectsRail';
 
 type State = 'loading' | 'ready' | 'error';
 
 const newProject = () => { window.location.href = NEW_PROJECT_URL; };
+const PLUS = <Plus className="w-[14px] h-[14px]" strokeWidth={1.5} />;
 
-/** /projects: everything you've made, newest edit first. Two floating columns, like the editor. */
+/** One tile shape, except the latest edit: a 2×2 feature (one column, no span, on narrow screens) */
+const FEATURE = "min-[520px]:col-span-2 min-[520px]:row-span-2";
+
+/**
+ * /projects: everything you've made as a wall of live tiles, newest edit first, in a panel
+ * beside a slim rail (All projects, New project, Profile, Sign out, the avatar at the bottom).
+ */
 export function ProjectsPage() {
   const uiTheme = useStore((s) => s.uiTheme);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -71,61 +76,39 @@ export function ProjectsPage() {
     }
   };
 
+  const hasWall = state === 'ready' && projects.length > 0;
+
   return (
-    <div data-theme={uiTheme} className="v2-root flex gap-[8px] p-[8px] h-screen w-screen overflow-hidden bg-ds-canvas text-ds-fg-strong">
-      <aside aria-label="Navigation" className="relative w-(--ds-left-w) h-full shrink-0 bg-ds-surface rounded-ds-card flex flex-col">
-        <div className="flex items-center h-[34px] pl-[19px] pr-[15px] mt-[16px] mb-[17px] shrink-0">
-          <p className="text-ds-label text-ds-fg-strong">GridMotion</p>
-        </div>
-        <nav className="flex-1 min-h-0 px-[11px]">
-          <a
-            href="/projects"
-            aria-current="page"
-            className="flex items-center gap-[8px] rounded-ds-control px-[8px] h-(--ds-control-h) text-ds-field text-ds-fg bg-ds-control-strong"
-          >
-            <IconFolder className="w-[14px] h-[14px] text-ds-fg-muted" />
-            All projects
-          </a>
-        </nav>
-        <Divider className="my-0" />
-        <div className="shrink-0 flex pl-[19px] pr-[15px] pt-[12px] pb-[16px]">
-          <AccountMenu menuClassName="absolute bottom-[54px] left-[19px]" origin="bottom-left" />
-        </div>
-      </aside>
+    <div data-theme={uiTheme} className="v2-root h-dvh w-full overflow-hidden p-[8px] pl-[60px] bg-ds-canvas text-ds-fg-strong">
+      <h1 className="sr-only">Projects</h1>
+      <ProjectsRail />
 
-      <main className="flex-1 min-w-0 h-full bg-ds-surface rounded-ds-card flex flex-col">
-        <div className="flex items-center justify-between gap-[12px] px-[24px] pt-[20px] pb-[16px] shrink-0">
-          <h1 className="text-ds-heading text-ds-fg-strong">All projects</h1>
-          <Button variant="primary" icon={<Plus className="w-[14px] h-[14px]" strokeWidth={1.5} />} onClick={newProject}>
-            New project
-          </Button>
-        </div>
+      {/* The content panel, inset from the window on every side (the rail is the left gap); it
+          scrolls itself, and live previews load relative to it (data-preview-root) */}
+      <div data-preview-root className="h-full overflow-y-auto flex flex-col bg-ds-surface rounded-ds-card border border-ds-hairline">
+        {actionError && <p role="alert" className="px-[16px] pt-[12px] text-ds-value text-ds-danger">{actionError}</p>}
 
-        {actionError && <p role="alert" className="px-[24px] pb-[8px] text-ds-value text-ds-danger">{actionError}</p>}
-
-        <div className="flex-1 min-h-0 overflow-y-auto px-[20px] pb-[20px]">
-          {state === 'ready' && projects.length > 0 && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-[8px]">
-              {projects.map((p) => (
-                <ProjectCard
-                  key={p.id}
-                  project={p}
-                  onRename={(name) => void rename(p, name)}
-                  onDuplicate={() => void duplicate(p)}
-                  onDelete={() => void remove(p)}
-                />
-              ))}
-            </div>
-          )}
-
-          <div className="flex flex-col items-center gap-[12px] pt-[96px]">
+        {hasWall ? (
+          <main className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] auto-rows-[200px] grid-flow-dense gap-[8px] p-[8px]">
+            {projects.map((p, i) => (
+              <ProjectCard
+                key={p.id}
+                project={p}
+                featured={i === 0}
+              className={i === 0 ? FEATURE : undefined}
+                onRename={(name) => void rename(p, name)}
+                onDuplicate={() => void duplicate(p)}
+                onDelete={() => void remove(p)}
+              />
+            ))}
+          </main>
+        ) : (
+          <main className="flex-1 flex flex-col items-center justify-center gap-[12px] pb-[64px]">
             {state === 'loading' && <p className="text-ds-field text-ds-fg-subtle">Loading</p>}
-            {state === 'ready' && projects.length === 0 && (
+            {state === 'ready' && (
               <>
                 <p className="text-ds-label text-ds-fg-muted">No projects</p>
-                <Button variant="primary" icon={<Plus className="w-[14px] h-[14px]" strokeWidth={1.5} />} onClick={newProject}>
-                  New project
-                </Button>
+                <Button variant="primary" icon={PLUS} onClick={newProject}>New project</Button>
               </>
             )}
             {state === 'error' && (
@@ -134,9 +117,9 @@ export function ProjectsPage() {
                 <Button onClick={() => { setState('loading'); setAttempt((n) => n + 1); }}>Retry</Button>
               </>
             )}
-          </div>
-        </div>
-      </main>
+          </main>
+        )}
+      </div>
 
       <TooltipLayer />
     </div>

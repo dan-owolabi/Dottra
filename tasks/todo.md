@@ -4659,3 +4659,227 @@ Plan: `~/.claude/plans/stateful-greeting-clock.md`. Decisions:
   - Deploy (waits on the user's Cloudflare login and Google OAuth client).
   - The same project open in two tabs: the last save wins.
   - Landing page (item 5).
+
+---
+
+## Projects page: the live wall
+
+### Plan
+The user found `/projects` boring and didn't want a normal dashboard. From a 38-reference board (Pinterest, Uiland, Rive, Framer, Spline, Cosmos), they picked **Live wall**: every project plays its own design as a live tile in a mixed-size wall, with no sidebar and no title bar. The avatar and New project sit in a floating dock at the bottom left.
+- [x] Split the animated export's per-frame body into `prepareFrame` + `drawFrame` (`src/renderers/export/AnimatedExportRenderer.ts`), so previews and video export share one copy of the animation math.
+- [x] `buildAnimatedConfigFrom(state, bgMode)` in `src/components/export/exportConfig.ts`; `computeExportDelays` takes the state it's given.
+- [x] `src/v2/projects/livePreview.ts`: designs fetched only near the screen (IntersectionObserver, 3 at a time); one shared rAF loop with a 6ms draw budget per frame (tiles that don't fit go first next frame); designs over 4,096 marks, and all designs under reduced motion, play only on hover or focus.
+- [x] `ProjectCard.tsx`: live canvas over the saved thumbnail, caption with name and "Edited …", ⋯ menu (Rename, Duplicate, two-click Delete), inline rename. A thumbnail that fails to load shows the placeholder fill.
+- [x] `ProjectsPage.tsx`: dense CSS grid (latest edit 2×2, every fifth tile two rows tall, one column under 520px); the dock reuses the DS `Toolbar`.
+
+### Review
+- **Export unchanged:** frame hashes (frames 0, 10, 30 of 4 designs: plain, glow/dash, blob, connections + merge + sweep) match before and after the refactor. A WebM encodes end to end from the editor.
+- **Checks:** tsc at the 91-error baseline, eslint clean on changed files, vitest 157/157.
+- **Browser (dev test account, 14 projects):**
+  - Tiles play. The 2×2 feature and the mixed sizes fill without holes.
+  - Rename persists on the server. Duplicate adds a playing tile. Delete takes two clicks.
+  - A tile click opens `/p/:id`.
+  - The account menu opens upward from the dock.
+  - Dark theme, one column at 420px, the empty state (second test account).
+  - In one column, only tiles near the screen fetch: 5 of 14 at the top, 8 after jumping to the bottom.
+  - A 70×70 design stays on its thumbnail until hovered and returns to it on leave.
+- **Measured:** drawing cost is about 2µs per mark and independent of devicePixelRatio. Drawing all 12 visible tiles at once was about 17ms, which led to the frame budget and the 4,096-mark autoplay cap.
+- **Not verified:** real frame timing in a visible window (the pane was hidden, so rAF only ran on screenshots); the error state (JSX unchanged); reduced-motion emulation (logic only).
+
+### Rail (replaces the dock)
+The user wanted the sidebar from a 21st.dev reference (https://cdn.21st.dev/bundled/1075.html).
+- [x] `src/v2/projects/ProjectsRail.tsx`:
+  - A 60px rail on the canvas colour, which opens to `--ds-left-w` over the content on hover or keyboard focus.
+  - It holds the mark and "GridMotion"; All projects, New project, Profile (ProfileDialog) and Sign out; and at the bottom the avatar with the user's name and email.
+  - No width animation. The panel slides with `translate` while its contents slide back by the same amount, so the icons stay put and the panel's edge wipes the labels into view. Labels also fade with opacity.
+  - Keyboard: open while a `:focus-visible` element is inside, so a mouse click doesn't leave it stuck open.
+  - Reduced motion: transitions off.
+- [x] `ProjectsPage.tsx`: the content panel is `bg-ds-surface`, rounded top-left, with hairline left and top borders, 60px in from the left. The dock and AccountMenu are gone from this page.
+- [x] `IconAddSquare` (solar:add-square-bold) added to `src/v2/components/icons/index.tsx`.
+- **Verified in the browser:**
+  - Closed and open, light and dark.
+  - Tab opens the rail with the focus ring. Enter on Profile opens the dialog, which is clickable and focused.
+  - Mouse-out closes the rail.
+  - Phone (375px): the rail stays icons-only, which works because every action is an icon, and one column of tiles.
+  - The reduced-motion CSS rule is generated.
+- **Checks:** tsc at 91, eslint clean, vitest 157/157.
+- [x] **Inset (user: "let it be inset"):**
+  - The content panel sits 8px in from the top, right and bottom; the rail is the left gap. All four corners are rounded (`rounded-ds-card`) with a full hairline border, the same inset as the editor's floating columns.
+  - The page is `h-dvh` and the panel scrolls itself.
+  - Live previews load relative to the panel (`data-preview-root`, one IntersectionObserver per scroll root), so the 200px head start still applies. Verified: 11 of 15 fetched at first, all 15 after scrolling.
+  - Checked in light, dark and phone width.
+
+### Calmer, cleaner thumbnails (the user called them "rough" and approved all five fixes)
+- [x] **Fill the tile.** `prepareFrame` takes an optional `FrameFit`.
+  - Export keeps the default `contain`.
+  - Previews use `cover` with a 7px minimum cell, snapped to device pixels.
+  - A dense design shows as a centre crop instead of shrinking into moiré. Snapping that would leave a cover short grows the cells a device pixel at a time.
+  - Cover fits skip marks outside the crop, so a dense tile costs about the same as a sparse one. The hover-only rule for dense designs is gone.
+- [x] **One tile shape.** The 2×2 tile for the latest edit, and no more tall tiles.
+- [x] **One loading look.** A `bg-ds-control` skeleton until the tile's first frame is drawn. The saved JPEG is no longer shown.
+- [x] **Calm at rest.**
+  - Every tile shows a still frame: `drawFrame(…, rest = true)`, the design without motion, like a static export.
+  - A tile plays while hovered or focused. The 2×2 tile plays all the time, except under reduced motion.
+- [x] **Sharp canvases.** Sized from `device-pixel-content-box` where supported, so nothing is resampled.
+- **Verified:**
+  - **Exports:** export frame hashes unchanged for 4 designs, re-run on the final code.
+  - **New unit tests:** `prepareFrame.test.ts` (contain, cover, minimum cell, snap). vitest 161/161, tsc at 91, eslint clean.
+  - **Browser:**
+    - At rest only the 2×2 tile changes between frames. Hover plays one tile, and leaving returns it to its still frame.
+    - Light, dark and phone width, with a wall mixing dense and sparse designs.
+- **Lesson:** Chrome moves a canvas to software rendering after repeated `getImageData` reads, which changes anti-aliasing. Compare frames on a `willReadFrequently` reference canvas, not against a GPU-drawn hash.
+
+### Rename to Dottra, with the new logo (user: "new name and logos, adjust accordingly", 6 Nov 2026)
+Brand files: `~/Downloads/Frame 10–13.svg`. A five-dot mark (a 2×2 grid and its centre, sized by a field) in `#FF4802`, which is the existing `--ds-accent`, plus a "dottra" wordmark. Four versions: black on white, white on black, white on dark brown, and white on orange.
+- [x] `src/v2/components/brand/Logo.tsx`: `LogoMark`, `Wordmark` and `Logo` (the lockup).
+  - The dots are true `<circle>`s, measured exactly from the source paths. The letters are the source paths.
+  - Each SVG crops the source artwork with its viewBox, so spacing matches the brand files.
+  - Colour comes from `currentColor` on `ds-*` tokens: the mark is `text-ds-accent`, the wordmark `text-ds-fg-strong`. That gives black on white in light theme and white on black in dark, like Frame 10 and Frame 13. No new tokens.
+- [x] Top bar and share page header: the "GridMotion" text is now the lockup, 15px tall.
+- [x] Projects rail: the 2×2 square mark is now `LogoMark` (20px), and the label is the `Wordmark` (15px).
+- [x] Sign-in card: the tile is the app icon, a white mark on the accent (Frame 11), replacing the miniature live field. Copy is now "Sign in to Dottra" and "New to Dottra?".
+- [x] `public/favicon.svg` uses the same app icon, generated from the same circles. `index.html` now has the title "Dottra" and points to `/favicon.svg`; it was pointing to `/vite.svg`, which didn't exist.
+- [x] User-facing text:
+  - Better Auth `appName`.
+  - "Open Dottra".
+  - Export filenames (`dottra-<ts>.png/svg/tsx/html/mp4…`) and the preset JSON filename.
+  - The CSS export's `<title>` and comment.
+  - The React export's component, renamed to `DottraCanvas`.
+  - The design-system page title.
+- [x] Docs renamed: CONTEXT, ARCHITECTURE, TESTING, the CLAUDE.md title, the CHANGELOG intro, and the design-system README and tokens header. `tasks/lessons.md` and earlier todo entries are left as a record.
+- **Kept on purpose (internal identifiers; renaming any of these breaks something):**
+  - Storage keys `gridmotion-presets` and `gridmotion-v2-theme`: renaming them would lose saved presets and theme choice.
+  - Worker name `grid-motion` in `wrangler.jsonc`: renaming it changes the deployed URL, and with it `BETTER_AUTH_URL` and the Google OAuth redirect URI.
+  - D1 database `gridmotion` and the `package.json` name.
+  - The test account email, the `gridmotion-dev` launch config, and the Figma group ids in `icons/index.tsx`.
+- **Verified:**
+  - tsc-app at 91 errors and eslint at 73 issues, both the same as before the change (no new ones). tsc-worker 0. vitest 161/161.
+  - Browser, on a second dev server on port 5174, since 5173 belonged to another session:
+    - Rail closed and open, in light and dark.
+    - Editor top bar in light and dark.
+    - Share page `/s/<id>`.
+    - Sign-in card, rendered directly in the tab rather than by signing out, so no session was touched.
+    - The favicon is served as `image/svg+xml`, and the tab title reads "Dottra".
+    - No new console errors on page loads.
+- [x] **The long Export button is back (user: "check the design, it was long in width"):**
+  - Moving Share and Export into the top bar (b6a1b83) turned Export into a standard button sized to its text, 82px wide.
+  - In the design (the sidebar header at 778461a), Export used `flex-1`: it filled the row beside Share, with the icon and label on the left and a chevron on the right.
+  - Fix: Share and Export now sit in a group `calc(var(--ds-sidebar-w) - 34px)` wide, which is the sidebar's content column with its 19px and 15px insets, so they line up with the sidebar below. Export uses `flex-1` with `justify-between` and `IconChevronRight`, built from the design-system `Button`.
+  - Verified: Export is 223×30px, Share starts 19px inside the sidebar, Export ends 15px from its right edge, and the Export panel still drops below with its right edge aligned. tsc still at 91 errors (no new ones); eslint clean on the file.
+- [x] **Share popover copy (user: "add some sort of copy here"):**
+  - New heading and one-line description: "Share Design" and "Anyone with the link can view this version." The link is a snapshot, so "this version" is accurate.
+  - Following the `copy` skill (Title Case labels), the popover's buttons are now "Create Link", "Creating Link", "Copy Link" and "Copy JSON".
+  - Labels elsewhere in the app are still in sentence case, which is a wider sweep for another time.
+  - Verified rendered in the popover: one line each, in `text-ds-label` and `text-ds-value` on the popover tokens.
+- [x] **Avatar inner shadow (user: "AVATAR LOOKS BORING", "add some inner shadow to make it popup"):**
+  - New token `--ds-shadow-avatar`, mapped to the `shadow-ds-avatar` utility and registered in `cn.ts` and the README. It's a light theme value plus a dark theme value: an inset top highlight, an inset shaded base and a small outer lift.
+  - `Avatar` uses it at every size, and the eight gradients are unchanged.
+  - Verified on the design-system page (all eight, both themes) and in the projects rail.
+- **Checks:** tsc still at 91 errors (no new ones), eslint clean on the changed files, vitest 161/161.
+- **Note:** this browser's local session had been signed out, probably by the other session. I signed in with the dev "Test account" to check the rail.
+
+---
+
+## User management with Resend (6 Nov 2026)
+
+### Plan
+User: "let's finish up user management, use resend for email". Email + password was local-only because nothing could send mail. Full plan: `~/.claude/plans/stateful-greeting-clock.md`.
+- [x] `worker/email.ts`: `sendEmail` with one `fetch` to Resend's API (no SDK). Local dev without `RESEND_API_KEY` prints the recipient, subject and link in the dev server terminal.
+- [x] `worker/emails.ts`: four templates (verify, reset, change email, existing account). Table layout with inline styles, light token values, a text wordmark, the raw link, expiry, "Didn't ask for this?". Values are HTML-escaped.
+- [x] `worker/auth.ts`:
+  - Email + password is on in dev, and in production once `RESEND_API_KEY` is set. Without it, production stays Google-only.
+  - `requireEmailVerification`, reset (1 h, signs out every device), and `onExistingUserSignUp`.
+  - Verification on sign-up and on unverified sign-in (24 h); the link signs you in.
+  - `changeEmail` (link to the new address). Mail goes out in the background through `waitUntil` (`worker/execution.ts`, AsyncLocalStorage).
+- [x] `worker/index.ts`: auth runs inside the execution context. The dev test sign-in marks the test accounts verified.
+- [x] `wrangler.jsonc` `EMAIL_FROM` var (Resend's test sender until a domain), `.dev.vars.example` entries, and `worker/env.ts` types.
+- [x] `SignInPage.tsx`: the modes are signin, signup, forgot, reset and sent.
+  - "Forgot password?" under the password field.
+  - "Check your email" with Resend (30 s countdown).
+  - `/reset-password` (new route in `main.tsx`, outside AuthGate) swaps the token out of the address bar.
+  - Expired or used links get their own messages.
+  - Sign-in loads the cleaned return URL, so an old `?error=` doesn't stick.
+- [x] `StrengthMeter.tsx` split out, shared by sign-up, reset and profile.
+- [x] `ProfileDialog.tsx`:
+  - Name saves on Enter or blur.
+  - Email: Change, then a link to the new address.
+  - Password: Change (current, new, confirm; signs out other devices). Google-only accounts get "Add password", which emails a reset link.
+- [x] **Bug found while verifying:** `AuthGate` blanked the screen on every session re-check. Better Auth re-checks after each sign-in or sign-up attempt, so the sign-in page unmounted and lost "Check your email" and errors. Now only the first check blanks the screen.
+
+### Review
+- **Checks:** tsc-app at 91 (no new errors), tsc-worker 0, eslint clean on the changed files, vitest 167/167 (6 new in `worker/emails.test.ts`).
+- **Browser and curl, locally, with links read from the dev log:**
+  - Sign-up shows "Check your email"; the link signs in on `/projects`, verified.
+  - Unverified sign-in sends a fresh link.
+  - Change password: a wrong current password says so. With the right one, the other session is gone, the old password gets 401 and the new one 200.
+  - Change email: the new address gets "Confirm your new email"; the link updates it.
+  - Forgot, then reset: the other session is gone and the old password fails.
+  - A reused reset link and a bad verify link each show their message.
+  - Signing up with a taken email looks identical and emails the owner instead. Resend answers the same for known and unknown emails.
+  - A Google-only account (made in local D1) adds a password through the reset link and can then sign in with it.
+  - Test account still works. Dark mode and phone width (fixed "Save password" wrapping: now "Save"). No console errors on a fresh load.
+  - Test user deleted; the browser is back on the test account in light mode.
+- **The rendered verify email was looked at in the browser.**
+- **Real sends through Resend (7 Nov, key in `.dev.vars`):**
+  - All four templates were sent through the real flows to the account owner's address, and Resend reports each one delivered: change email (from a temp account, since deleted), sign-up verify, existing account, reset.
+  - A send to a `.test` address got Resend's 403 testing restriction, which was logged as `[email] Resend 403: …` and didn't break sign-up.
+  - Inbox placement and how they render in Gmail are for the user to check.
+  - Editing `.dev.vars` makes Vite restart the dev server, and that restart crashed ("Port 5173 is already in use"). A fresh start works.
+- **Not checked:** the dev test sign-in's first-time path (both test accounts already exist).
+- **Before email works in production (user):**
+  1. Verify a domain in Resend and add its DNS records.
+  2. Set `EMAIL_FROM` to an address on it.
+  3. Run `wrangler secret put RESEND_API_KEY`.
+
+  Until the domain is verified, Resend only delivers to the Resend account's own address.
+- **Sender address (7 Nov):** the user asked for mail to come from getdottra@gmail.com. Resend refused that with a 403 ("The gmail.com domain is not verified"), because Resend only sends from domains you verify and gmail.com can't be verified. Added `EMAIL_REPLY_TO` (`wrangler.jsonc`, set to getdottra@gmail.com) as Resend's `reply_to`, so replies go there. `EMAIL_FROM` stays Resend's test sender until a domain is verified. New `worker/email.test.ts` checks the payload with and without it.
+- **Email sign-in only once mail reaches anyone (7 Nov, user said yes):**
+  - `emailSignIn(env)` in `worker/email.ts` is always on in dev. In production it needs `RESEND_API_KEY` and an `EMAIL_FROM` that isn't `@resend.dev`.
+  - In `worker/auth.ts` it decides whether email + password is enabled, `changeEmail.enabled`, and whether the reset and verification senders are passed at all. Better Auth sends resets whenever `sendResetPassword` is set, even with email + password disabled.
+  - `GET /api/config` returns `{ emailSignIn }`. `src/auth/emailSignIn.ts` asks once as the app loads, in parallel with the session check.
+  - While off, the sign-in card shows only Google: no form, "or" divider or sign-up switch. Profile hides email "Change" and the password field.
+  - 6 new tests.
+  - Checked in the browser with the route temporarily answering false (reverted): Google-only card and a read-only profile. With it on, the email form, "Change" and "Change password" are back.
+  - The console errors seen after the dev server restart came from the previous load's mixed dependency chunks. A fresh load uses one dependency version and has no failed requests.
+
+## First deploy (7 Nov 2026)
+- [x] Secrets on the `grid-motion` Worker, set by the user: BETTER_AUTH_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, RESEND_API_KEY.
+- [x] Live D1 `gridmotion` created (Western Europe). Its ID is in `wrangler.jsonc`, and migrations 0001–0003 are applied remotely.
+- [x] Built with `vite build`, not `npm run build`: that runs `tsc -b` first, which fails on the 91 app type errors that were already there. The client build takes about 8 minutes.
+- [x] `wrangler deploy` uploaded the Worker, its assets and bindings.
+- [x] The user registered the workers.dev subdomain `dottra`.
+- [x] Live at https://grid-motion.dottra.workers.dev (`BETTER_AUTH_URL` set, rebuilt, redeployed). Checked:
+  - health is 200 and `/api/config` reports email off.
+  - Email sign-up is refused (EMAIL_PASSWORD_SIGN_UP_DISABLED).
+  - The dev test sign-in returns 404.
+  - The Google start uses the live callback.
+  - The sign-in page shows Google only, with no console errors.
+- [x] The user wants the address without "grid-motion". A bare `dottra.workers.dev` isn't possible (workers.dev is `<worker>.<subdomain>.workers.dev`). Options: rename the Worker (e.g. `app.dottra.workers.dev`), or put it on a real domain.
+- [x] The user chose `app.dottra.workers.dev`. The Worker is renamed to `app` in `wrangler.jsonc`, `BETTER_AUTH_URL` is updated, and it's rebuilt and deployed. Health and config respond there, and local dev still works.
+- [ ] Secrets on `app`, set by the user: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET, plus RESEND_API_KEY when a domain exists. Copying them from `.dev.vars` was blocked by the permission check.
+- [ ] Then: check Google sign-in at the new address, and delete the old `grid-motion` Worker.
+- [ ] The user adds https://app.dottra.workers.dev (origin) and https://app.dottra.workers.dev/api/auth/callback/google (redirect) to the Google OAuth client.
+- [ ] The user adds that origin and `/api/auth/callback/google` to the Google OAuth client.
+- [x] **dottra.app (8 Nov):** the user bought the domain on Cloudflare.
+  - The Worker `app` now serves only at https://dottra.app: a custom-domain route, with `workers_dev` and `preview_urls` off, and `BETTER_AUTH_URL` set to https://dottra.app.
+  - Live checks: health 200, the certificate is from Let's Encrypt, config reports email off, email sign-up is refused, test sign-in returns 404, app.dottra.workers.dev returns 404.
+  - Google start returns 500 until the secrets are set.
+- [ ] The user sets the secrets on `app` (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET) and adds https://dottra.app plus /api/auth/callback/google to the Google client. Then: test Google sign-in live and delete `grid-motion`.
+- [ ] Email on dottra.app: verify the domain in Resend, set `EMAIL_FROM` to e.g. `Dottra <hello@dottra.app>`, then `wrangler secret put RESEND_API_KEY`.
+- [x] **Email on dottra.app (8 Nov):**
+  - dottra.app is verified in Resend (eu-west-1, sending enabled).
+  - `EMAIL_FROM` is now `Dottra <hello@dottra.app>` in `wrangler.jsonc`, deployed.
+  - `.dev.vars` pins local dev to `onboarding@resend.dev`, so local test sign-ups never send from the real domain.
+  - Live `/api/config` stays off until `RESEND_API_KEY` is on `app`.
+- [ ] The user runs `npx wrangler secret put RESEND_API_KEY`. Then check `/api/config` is on and the email form shows on dottra.app.
+- [x] **8 Nov, later:**
+  - The "Test account" button is gone from the sign-in page. The dev-only route stays: it returns 404 live and is used for local checks.
+  - Password fields have an icon-only show/hide eye (Solar `eye-bold` / `eye-closed-bold`) via `PasswordInput`, which uses a new `trailing` slot on the DS `Input`. That covers sign-in, reset, sign-up confirm and the profile's current/new/confirm. Focus stays in the field when the eye is clicked.
+  - Deployed. The user set `RESEND_API_KEY` on `app`, so live `/api/config` reports email on and dottra.app shows the email form, the eye, "Forgot password?" and "Sign up".
+  - Local D1 files are keyed by `database_id`, so setting the real ID left local dev on an empty database. I copied the old local file (`9ba2…sqlite`) to the new one (`fe0a…sqlite`; the empty one is kept as `.empty-bak`), so local users and projects are back.
+- [ ] Not tested live: a full email sign-up (verify mail from hello@dottra.app) and a completed Google sign-in. The old `grid-motion` Worker still needs deleting.
+- [x] **Mail to hello@dottra.app (8 Nov):**
+  - Cloudflare Email Routing is on for dottra.app: Cloudflare MX + SPF records on the root, while Resend's records stay on `send.dottra.app`.
+  - getdottra@gmail.com is the confirmed destination, with the rule `hello@dottra.app → getdottra@gmail.com`.
+  - `EMAIL_REPLY_TO` is removed from `wrangler.jsonc` and `.dev.vars.example` (the code still supports it if set) and deployed, so replies go to hello@dottra.app.
+- [x] Gmail sender picture: the user created a Google account for hello@dottra.app (the no-Gmail signup route). Google's code arrived through the forwarding, so hello@ → getdottra@gmail.com works. Gmail can take a day or two to show the photo.

@@ -1,5 +1,18 @@
 import { betterAuth } from 'better-auth';
 import type { Env } from './env';
+import { emailSignIn, sendEmail } from './email';
+import { changeEmail, existingAccount, resetPassword, verifyEmail } from './emails';
+import { inBackground } from './execution';
+
+/** What a verification token is for ("change-email-verification" when changing email) */
+function requestType(token: string): string | undefined {
+  try {
+    const payload = token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
+    return (JSON.parse(atob(payload)) as { requestType?: string }).requestType;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Better Auth on Workers + D1.
@@ -9,10 +22,11 @@ import type { Env } from './env';
  * D1 binding itself, so no ORM sits in between.
  */
 function createAuth(env: Env) {
-  const dev = env.ENVIRONMENT === 'development';
+  // Off: Google-only, and nothing is emailed (worker/email.ts says when it's on)
+  const email = emailSignIn(env);
 
   return betterAuth({
-    appName: 'GridMotion',
+    appName: 'Dottra',
     baseURL: env.BETTER_AUTH_URL,
     basePath: '/api/auth',
     secret: env.BETTER_AUTH_SECRET,
@@ -28,11 +42,36 @@ function createAuth(env: Env) {
       },
     },
 
-    // Email + password is local dev only, for the test account (POST /api/dev/test-sign-in).
-    // In production it waits for a custom domain and Email Sending (verification, resets).
-    emailAndPassword: { enabled: dev },
+    // Email + password needs email (verification, resets). While it's off, the sign-in page
+    // shows only Google (it asks GET /api/config).
+    emailAndPassword: {
+      enabled: email,
+      // No session until the address is verified; the verification link signs you in
+      requireEmailVerification: true,
+      // Left out while off: Better Auth sends resets whenever this is set, enabled or not
+      sendResetPassword: email ? ({ user, url }) => sendEmail(env, user.email, resetPassword(url)) : undefined,
+      resetPasswordTokenExpiresIn: 60 * 60, // 1 hour
+      // A reset signs out every device
+      revokeSessionsOnPasswordReset: true,
+      // Sign-up answers the same for a taken email (so it can't be used to find accounts);
+      // the owner gets an email saying they already have one
+      onExistingUserSignUp: ({ user }) => sendEmail(env, user.email, existingAccount(`${env.BETTER_AUTH_URL}/projects`)),
+    },
+
+    emailVerification: {
+      // The same hook verifies new accounts and new addresses (change email)
+      sendVerificationEmail: email ? ({ user, url, token }) => sendEmail(env, user.email,
+        requestType(token) === 'change-email-verification' ? changeEmail(url, user.email) : verifyEmail(url)) : undefined,
+      sendOnSignUp: true,
+      // Signing in unverified sends a fresh link
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 60 * 60 * 24, // 24 hours
+    },
 
     user: {
+      // The link goes to the new address; the email changes when it's opened
+      changeEmail: { enabled: email },
       deleteUser: {
         enabled: true,
         // Remove the user's own data first; the tables also cascade on user delete
@@ -58,6 +97,9 @@ function createAuth(env: Env) {
     advanced: {
       // Cloudflare sets this header and overwrites any client value
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+      // Emails go out after the response (so its timing doesn't reveal whether an account
+      // exists); waitUntil keeps the Worker running until they're sent
+      backgroundTasks: { handler: inBackground },
     },
   });
 }

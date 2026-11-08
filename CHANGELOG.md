@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to GridMotion are recorded here.
+All notable changes to Dottra are recorded here.
 Format: `## [Phase X] — Description` followed by what was built, decisions made, and known issues.
 
 ---

@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { getAuth } from './auth';
+import { emailSignIn } from './email';
+import { withExecution } from './execution';
 import { presets } from './presets';
 import { shares } from './shares';
 import { projects } from './projects';
@@ -13,8 +15,12 @@ const app = new Hono<AppEnv>().basePath('/api');
 
 app.get('/health', (c) => c.json({ ok: true }));
 
-// Google sign-in, session, sign-out, delete account
-app.on(['GET', 'POST'], '/auth/*', (c) => getAuth(c.env).handler(c.req.raw));
+// What the signed-out page offers: Google always, email + password only once mail reaches anyone
+app.get('/config', (c) => c.json({ emailSignIn: emailSignIn(c.env) }));
+
+// Google and email sign-in, verification, resets, profile changes, sign-out, delete account.
+// Run with the request's context so emails can finish after the response (worker/execution.ts).
+app.on(['GET', 'POST'], '/auth/*', (c) => withExecution(c.executionCtx, () => getAuth(c.env).handler(c.req.raw)));
 
 app.route('/presets', presets);
 app.route('/shares', shares);
@@ -34,14 +40,16 @@ app.post('/dev/test-sign-in', async (c) => {
   const email = second ? DEV_TEST_EMAIL.replace('@', '+b@') : DEV_TEST_EMAIL;
   const auth = getAuth(c.env);
   const headers = c.req.raw.headers;
+  // Sign-in needs a verified email; the test accounts skip the link
+  const markVerified = () => c.env.DB.prepare('UPDATE "user" SET "emailVerified" = 1 WHERE "email" = ?').bind(email).run();
 
+  await markVerified();
   const signIn = await auth.api.signInEmail({ body: { email, password: DEV_TEST_PASSWORD }, headers, asResponse: true });
   if (signIn.ok) return signIn;
-  return auth.api.signUpEmail({
-    body: { email, password: DEV_TEST_PASSWORD, name: second ? 'Second Tester' : 'Test User' },
-    headers,
-    asResponse: true,
-  });
+  // First time: create it, verify it, then sign in
+  await auth.api.signUpEmail({ body: { email, password: DEV_TEST_PASSWORD, name: second ? 'Second Tester' : 'Test User' }, headers });
+  await markVerified();
+  return auth.api.signInEmail({ body: { email, password: DEV_TEST_PASSWORD }, headers, asResponse: true });
 });
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404));

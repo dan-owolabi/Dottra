@@ -5,6 +5,7 @@ import { useStore } from '../../store';
 import { CanvasToolbar } from '../components/CanvasToolbar';
 import { TooltipLayer } from '../components/ui/complex/Tooltip';
 import { Button } from '../components/ui/primitives/Button';
+import { Logo } from '../components/brand/Logo';
 import { fetchSharedDesign, openSharedDesign } from './sharedDesign';
 import { editorUrlFor } from './paths';
 import { PROJECTS_URL } from '../projects/api';
@@ -48,7 +49,7 @@ export function SharePreview({ id }: { id: string }) {
   return (
     <div data-theme={uiTheme} className="v2-root flex flex-col gap-[8px] p-[8px] h-screen w-screen overflow-hidden bg-ds-canvas text-ds-fg-strong">
       <header className="shrink-0 flex items-center justify-between gap-[12px] bg-ds-surface rounded-ds-card pl-[19px] pr-[8px] py-[8px]">
-        <p className="text-ds-label text-ds-fg-strong">GridMotion</p>
+        <Logo className="h-[15px] w-auto" />
         {state === 'ready' && !isPending && (
           <Button variant="accent" onClick={() => { window.location.href = editorUrlFor(id); }}>
             {session ? 'Open in editor' : 'Sign in to edit'}
@@ -64,7 +65,7 @@ export function SharePreview({ id }: { id: string }) {
             {state === 'not_found' && (
               <>
                 <p className="text-ds-label text-ds-fg-muted">Link not found</p>
-                <Button onClick={() => { window.location.href = PROJECTS_URL; }}>Open GridMotion</Button>
+                <Button onClick={() => { window.location.href = PROJECTS_URL; }}>Open Dottra</Button>
               </>
             )}
             {state === 'error' && (

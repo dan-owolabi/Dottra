@@ -1,4 +1,4 @@
-# GridMotion v2 design system
+# Dottra v2 design system
 
 Extracted from the v2 sidebar as built (Figma frames 814:692 and siblings). Every v2 surface (sidebar, templates panel, canvas toolbar, popovers) uses it. Live reference: **`/v2/design-system`** (shows every token and component in both themes).
 
@@ -32,13 +32,13 @@ Extracted from the v2 sidebar as built (Figma frames 814:692 and siblings). Ever
 | Popover | `bg-ds-popover`, `bg-ds-popover-control`, `bg-ds-popover-active`, `text-ds-popover-fg`, `text-ds-popover-fg-muted`, `text-ds-popover-danger` |
 | Type | `text-ds-heading` 15, `text-ds-label` 13.5, `text-ds-field` 12.5, `text-ds-title` 12.5, `text-ds-ui` 12, `text-ds-value` 11.5, `text-ds-caption` 10 (each includes its tracking) |
 | Radius | `rounded-ds-chip` 4, `-icon` 6, `-segment` 7, `-control` 8, `-card` 12, `-popover` 16 |
-| Elevation | `shadow-ds-segment`, `shadow-ds-segment-inverse`, `shadow-ds-popover`, `shadow-ds-raised`, `shadow-ds-accent-ring` (Field → Mode tiles) |
+| Elevation | `shadow-ds-segment`, `shadow-ds-segment-inverse`, `shadow-ds-popover`, `shadow-ds-raised`, `shadow-ds-accent-ring` (Field → Mode tiles), `shadow-ds-avatar` (Avatar) |
 | Layout | `h-(--ds-control-h)` 30px, `w-(--ds-label-w)` 92px, `w-(--ds-sidebar-w)` 340px, `w-(--ds-left-w)` 320px |
 
 ## Components (`src/v2/components/ui/`)
 | Kind | Components |
 |---|---|
-| primitives | `Button` (accent/primary/secondary/ghost; sm/md/lg), `IconButton`, `Input`, `SearchInput` (Input + ⌘K), `TextArea`, `NumberInput`, `SliderInput`, `SegmentedControl`, `Toggle`, `ColorPicker`, `ListDropdown`, `Kbd`, `CopyButton`, `FileButton`, `Divider`, `Label`, `Avatar` (gradient circle, no initial; one of 8 `ds-avatar-*` gradients chosen by `seed` = user id; sm 30 / lg 40) |
+| primitives | `Button` (accent/primary/secondary/ghost; sm/md/lg), `IconButton`, `Input` (optional `icon`: a 14px muted leading glyph, same box), `SearchInput` (Input + ⌘K), `TextArea`, `NumberInput`, `SliderInput`, `SegmentedControl`, `Toggle`, `ColorPicker`, `ListDropdown`, `Kbd`, `CopyButton`, `FileButton`, `Divider`, `Label`, `Avatar` (gradient circle, no initial; one of 8 `ds-avatar-*` gradients chosen by `seed` = user id; sm 30 / lg 40) |
 | layout | `SidebarSection`, `Field` (label column + control), `FieldGroup` |
 | fields | `*Field` wrappers used by `sidebar/FieldRenderer.tsx` schemas |
 | complex | `ChipGroup` (segment type; selected = `bg-ds-fg` fill), `ThumbnailCard` (control radius; hover = `bg-ds-control`, selected = `bg-ds-control-strong`; `actionsOpen` keeps hover actions shown while their menu is open), `MenuItem` (a menu row on the inverse surface: icon + label, `tone="danger"`, `confirming` for two-click deletes; account and project card menus), `PopoverPanel` (`bodyClassName` for menus: width, no padding), `Toolbar` (container only), `ColorPicker` popover (`SolidColorEditor`: SV square, hue, eyedropper, hex; `AnchoredPopover`), `MarkColorPicker` (Solid / Gradient / Palette), `MarkTypeDropdown`, `EasingDropdown`, `OriginPicker`, `TooltipLayer` (the app's one tooltip, for `data-tooltip` elements) |

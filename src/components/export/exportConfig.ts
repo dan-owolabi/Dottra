@@ -10,6 +10,7 @@ import {
 import type { ExportConfig } from '../../renderers/export/ExportRenderer';
 import type {
   AnimatedExportConfig,
+  AnimatedFrameConfig,
   AnimExportFormat,
   AnimExportFps,
   AnimExportScale,
@@ -177,8 +178,7 @@ export function buildExportConfigFrom(s: EditorState, bgMode: BgMode): ExportCon
 }
 
 /** Per-cell animation delays for exporters that animate (CSS, React, video). */
-export function computeExportDelays(cfg: ExportConfig): Float32Array {
-  const s = useStore.getState();
+export function computeExportDelays(cfg: ExportConfig, s: EditorState = useStore.getState()): Float32Array {
   const randomValues = new Float32Array(cfg.cells.length).map(() => Math.random());
   return computeDelays(cfg.fieldValues, randomValues, s.delayStep, s.jitter);
 }
@@ -190,17 +190,20 @@ export interface AnimatedExportOptions {
   exportScale: AnimExportScale;
 }
 
-/** Snapshot of the current editor state plus video settings for the animated exporters. */
-export function buildAnimatedExportConfig(bgMode: BgMode, options: AnimatedExportOptions): AnimatedExportConfig {
-  const s = useStore.getState();
-  const cfg = buildExportConfig(bgMode);
+/** Any editor state, ready to draw at any time t (video export, live previews). */
+export function buildAnimatedConfigFrom(s: EditorState, bgMode: BgMode): AnimatedFrameConfig {
+  const cfg = buildExportConfigFrom(s, bgMode);
   return {
     ...cfg,
-    ...options,
     animationType: s.animationType,
     animDuration: s.duration,
-    delayValues: computeExportDelays(cfg),
+    delayValues: computeExportDelays(cfg, s),
     easing: s.easing,
     amplitude: s.amplitude,
   };
+}
+
+/** Snapshot of the current editor state plus video settings for the animated exporters. */
+export function buildAnimatedExportConfig(bgMode: BgMode, options: AnimatedExportOptions): AnimatedExportConfig {
+  return { ...buildAnimatedConfigFrom(useStore.getState(), bgMode), ...options };
 }

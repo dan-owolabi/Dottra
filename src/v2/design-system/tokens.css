@@ -1,4 +1,4 @@
-/* GridMotion v2 design system — tokens.
+/* Dottra v2 design system — tokens.
  *
  * Extracted from the v2 sidebar as built. Components use the ds-* utilities
  * generated below (bg-ds-control, text-ds-fg-muted, rounded-ds-control, ...),
@@ -56,6 +56,8 @@
   --ds-shadow-popover:         0 4px 12px rgba(0, 0, 0, 0.2);
   --ds-shadow-raised:          0 6px 24px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
   --ds-shadow-accent-ring:     inset 0 0 0 1px var(--ds-accent), 0 1px 4px 0 rgba(255, 72, 0, 0.15);
+  /* Avatar: lit from above (top highlight, shaded base) and lifted off the surface */
+  --ds-shadow-avatar:          inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -3px 6px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.2);
 
   /* Layout */
   --ds-control-h: 30px;
@@ -84,6 +86,7 @@
 
   --ds-shadow-segment:  0 1px 4px 0 rgba(0, 0, 0, 0.5);
   --ds-shadow-raised:   0 6px 24px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --ds-shadow-avatar:   inset 0 1px 1px rgba(255, 255, 255, 0.45), inset 0 -3px 6px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.5);
 
   color-scheme: dark;
 }
@@ -149,6 +152,7 @@
   --shadow-ds-popover:         var(--ds-shadow-popover);
   --shadow-ds-raised:          var(--ds-shadow-raised);
   --shadow-ds-accent-ring:     var(--ds-shadow-accent-ring);
+  --shadow-ds-avatar:          var(--ds-shadow-avatar);
 }
 
 /* Enter animation for content that mounts in place (opacity + transform only) */

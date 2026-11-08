@@ -1,15 +1,15 @@
-# GridMotion — Product Context
+# Dottra — Product Context
 
 Read this file at the start of every session alongside CLAUDE.md.
-This is the definitive reference for what GridMotion is, who it's for,
+This is the definitive reference for what Dottra is, who it's for,
 and what makes it different. Use this to make decisions that aren't
 explicitly covered by CLAUDE.md.
 
 ---
 
-## What Is GridMotion
+## What Is Dottra
 
-GridMotion is a browser-based creative tool for designing and exporting
+Dottra is a browser-based creative tool for designing and exporting
 animated grid patterns. Users construct shapes on a grid using cells,
 apply marks (dots, dashes, triangles, etc.) to those cells, then drive
 those marks with mathematical fields and motion engines to produce
@@ -65,7 +65,7 @@ Most tools in this space are either:
 - **Too rigid** (CSS loaders, Lottie) — limited to predefined patterns
 - **Too general** (After Effects, Haiku) — not focused on grid systems
 
-GridMotion sits in the gap: **visual, parametric, and grid-native.**
+Dottra sits in the gap: **visual, parametric, and grid-native.**
 
 The grid is not a constraint — it is the creative system. Every visual
 decision (mark type, field, motion, color) is a parameter that the user
@@ -76,7 +76,7 @@ not accidental.
 
 ## The Three Systems — Always Keep These in Mind
 
-Every feature in GridMotion feeds into one of three systems.
+Every feature in Dottra feeds into one of three systems.
 When making implementation decisions, identify which system you are
 working in and ensure it stays clean and decoupled from the others.
 
@@ -128,7 +128,7 @@ top-to-bottom hierarchy.
 
 ## Visual Aesthetic
 
-GridMotion outputs should feel:
+Dottra outputs should feel:
 - **Precise** — geometric, intentional, mathematically driven
 - **Minimal** — no gradients on the UI itself, no drop shadows,
   no rounded corners on the canvas
@@ -147,7 +147,7 @@ Not: Canva, Adobe Express, Figma plugins.
 
 These are product decisions, not just technical ones.
 
-- **No freehand drawing.** GridMotion is parametric. Users construct
+- **No freehand drawing.** Dottra is parametric. Users construct
   shapes through selection, not painting. There is no brush tool.
 
 - **No per-cell animation logic.** Animation is driven by field values

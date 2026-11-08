@@ -36,6 +36,11 @@ export function SharePopover({ open }: { open: boolean }) {
 
   return (
     <>
+      <div className="flex flex-col gap-[2px] px-[2px]">
+        <p className="text-ds-label text-ds-popover-fg">Share Design</p>
+        <p className="text-ds-value text-ds-popover-fg-muted">Anyone with the link can view this version.</p>
+      </div>
+
       {link.kind === 'ready' && (
         <div className="rounded-ds-control bg-ds-popover-control px-[8px] py-[7px]">
           <p className="text-ds-value text-ds-popover-fg-muted truncate" title={link.url}>{link.url}</p>
@@ -46,10 +51,10 @@ export function SharePopover({ open }: { open: boolean }) {
 
       <div className="flex gap-[6px]">
         {link.kind === 'ready' ? (
-          <CopyButton variant="accent" className="flex-1" getText={() => link.url}>Copy link</CopyButton>
+          <CopyButton variant="accent" className="flex-1" getText={() => link.url}>Copy Link</CopyButton>
         ) : (
           <Button variant="accent" className="flex-1" disabled={link.kind === 'creating'} onClick={create}>
-            {link.kind === 'creating' ? 'Creating link' : 'Create link'}
+            {link.kind === 'creating' ? 'Creating Link' : 'Create Link'}
           </Button>
         )}
         <CopyButton className="flex-1" getText={currentJson}>Copy JSON</CopyButton>

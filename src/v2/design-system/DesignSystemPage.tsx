@@ -74,7 +74,7 @@ function Gallery() {
           <Button size="sm" icon={<Upload className="w-[12px] h-[12px]" strokeWidth={1.5} />}>Small</Button>
           <IconButton aria-label="Download" icon={<Download className="w-[14px] h-[14px]" strokeWidth={1.5} />} />
           <IconButton variant="ghost" aria-label="Delete" icon={<Trash2 className="w-[14px] h-[14px]" strokeWidth={1.5} />} />
-          <CopyButton getText={() => 'GridMotion'}>Copy</CopyButton>
+          <CopyButton getText={() => 'Dottra'}>Copy</CopyButton>
           <FileButton accept="image/*" onFile={() => {}}>Choose image…</FileButton>
         </div>
       </Section>
@@ -225,7 +225,7 @@ export default function DesignSystemPage() {
       {(['light', 'dark'] as const).map((theme) => (
         <div key={theme} data-theme={theme} className="v2-root flex-1 min-w-[560px] bg-ds-surface text-ds-fg px-[32px] py-[28px] flex flex-col gap-[32px]">
           <header className="flex flex-col gap-[4px]">
-            <h1 className="text-ds-heading text-ds-fg-strong font-medium">GridMotion v2 design system</h1>
+            <h1 className="text-ds-heading text-ds-fg-strong font-medium">Dottra v2 design system</h1>
             <p className="text-ds-field text-ds-fg-muted">{theme === 'light' ? 'Light' : 'Dark'} theme · tokens in src/v2/design-system/tokens.css</p>
           </header>
           <Tokens />
