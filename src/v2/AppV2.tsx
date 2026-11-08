@@ -6,6 +6,7 @@ import { TopBar } from './components/TopBar';
 import { TooltipLayer } from './components/ui/complex/Tooltip';
 import { useCompact } from './hooks/useCompact';
 import { MobileEditor } from './mobile/MobileEditor';
+import { Onboarding } from './onboarding/Onboarding';
 import { useStore } from '../store';
 
 /**
@@ -39,6 +40,9 @@ export default function AppV2() {
 
       {/* One tooltip for every control with data-tooltip (icon buttons get it from aria-label) */}
       <TooltipLayer />
+
+      {/* First visit: the welcome, then the tour if they take it */}
+      <Onboarding />
     </div>
   );
 }

@@ -32,7 +32,7 @@ export function LeftPanel() {
 
   if (collapsed) {
     return (
-      <aside ref={panel} aria-label="Templates and presets" className="relative h-full shrink-0 bg-ds-surface rounded-ds-card flex flex-col items-center px-[8px] pt-[16px] pb-[16px]">
+      <aside ref={panel} data-tour="templates" aria-label="Templates and presets" className="relative h-full shrink-0 bg-ds-surface rounded-ds-card flex flex-col items-center px-[8px] pt-[16px] pb-[16px]">
         <IconButton
           data-panel-toggle
           variant="ghost"
@@ -53,6 +53,7 @@ export function LeftPanel() {
   return (
     <aside
       ref={panel}
+      data-tour="templates"
       aria-label="Templates and presets"
       className="relative w-(--ds-left-w) h-full shrink-0 bg-ds-surface rounded-ds-card flex flex-col"
     >

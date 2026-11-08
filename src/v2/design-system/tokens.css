@@ -139,6 +139,8 @@
   --text-ds-title:   12.5px;  --text-ds-title--letter-spacing:   0px;
   --text-ds-label:   13.5px;  --text-ds-label--letter-spacing:   -0.06px;
   --text-ds-heading: 15px;    --text-ds-heading--letter-spacing: -0.2px;
+  /* Page-level statements only (the empty dashboard's "Start a pattern") */
+  --text-ds-display: 32px;    --text-ds-display--letter-spacing: -0.8px;  --text-ds-display--line-height: 1.1;
 
   --radius-ds-chip:    4px;
   --radius-ds-icon:    6px;

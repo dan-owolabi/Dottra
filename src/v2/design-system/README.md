@@ -30,7 +30,7 @@ Extracted from the v2 sidebar as built (Figma frames 814:692 and siblings). Ever
 | Text | `text-ds-fg-strong`, `text-ds-fg`, `text-ds-fg-muted`, `text-ds-fg-subtle` |
 | Brand / state | `bg-ds-accent` (+ `-hover`), `text-ds-on-accent`, `bg-ds-toggle-on`, `text-ds-danger` |
 | Popover | `bg-ds-popover`, `bg-ds-popover-control`, `bg-ds-popover-active`, `text-ds-popover-fg`, `text-ds-popover-fg-muted`, `text-ds-popover-danger` |
-| Type | `text-ds-heading` 15, `text-ds-label` 13.5, `text-ds-field` 12.5, `text-ds-title` 12.5, `text-ds-ui` 12, `text-ds-value` 11.5, `text-ds-caption` 10 (each includes its tracking) |
+| Type | `text-ds-display` 32 (page statements only), `text-ds-heading` 15, `text-ds-label` 13.5, `text-ds-field` 12.5, `text-ds-title` 12.5, `text-ds-ui` 12, `text-ds-value` 11.5, `text-ds-caption` 10 (each includes its tracking) |
 | Radius | `rounded-ds-chip` 4, `-icon` 6, `-segment` 7, `-control` 8, `-card` 12, `-popover` 16 |
 | Elevation | `shadow-ds-segment`, `shadow-ds-segment-inverse`, `shadow-ds-popover`, `shadow-ds-raised`, `shadow-ds-accent-ring` (Field → Mode tiles), `shadow-ds-avatar` (Avatar) |
 | Layout | `h-(--ds-control-h)` 30px, `w-(--ds-label-w)` 92px, `w-(--ds-sidebar-w)` 340px, `w-(--ds-left-w)` 320px |

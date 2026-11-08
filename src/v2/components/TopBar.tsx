@@ -130,7 +130,7 @@ function ExportButton({ compact }: { compact: boolean }) {
   const { ref, open, toggle, close, stateClass } = usePopover();
   return (
     <div ref={ref} className={compact ? "flex" : "relative flex-1 min-w-0"}>
-      <Button variant="accent" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={compact ? "px-[10px]" : "w-full justify-between px-[9px]"}>
+      <Button data-tour="export" variant="accent" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={compact ? "px-[10px]" : "w-full justify-between px-[9px]"}>
         <span className="flex items-center gap-[6px]">
           <IconExportButton className={ICON} />
           Export

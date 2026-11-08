@@ -4947,3 +4947,38 @@ Plan: /Users/danny/.claude/plans/stateful-greeting-clock.md. Built in a side ses
     - The share page pinch works (29→58%).
 - **Not checked:** a real phone (only an emulated viewport and synthetic touches); fps while the sheet slides on a 100×100 grid; the sheet under reduced motion (class-based, not emulated).
 - [x] Live (8 Nov): the Warp Redesign session deployed both sessions' work (version 7e9d56fb). Live check: `send-verification-otp` for the unconfirmed owolabidaniel30+test@gmail.com returned `{"success":true}`, and Resend shows "940562 is your Dottra code" Delivered. Nothing committed.
+
+---
+
+## Empty state like the reference, welcome dialog and editor tour (8 Nov 2026)
+
+Asked: make the new-user empty state like a reference screenshot (big light-grey heading over a row of illustrated cards), and add onboarding steps. Answers: two cards (Blank, Templates); Geist heading, light grey; the Templates card opens a picker; a welcome dialog that leads into an editor tour.
+
+- [x] `--text-ds-display` (32px, −0.8 tracking, 1.1 leading) in tokens.css, the DS page, README and the tailwind-merge config
+- [x] `EmptyState.tsx` rewritten: "Start a pattern" over two cards, Blank (a dot-grid chip, one accent dot) and Templates (three round template thumbnails + "+18"); hover lifts 2px, press scales 0.98, transform only, none under reduced motion
+- [x] `TemplateGallery.tsx` lifted out of `TemplatesTab.tsx` (search, chips, tiles); the tab and the new `TemplatePicker.tsx` dialog both use it. Picking goes to `/new?template=<id>`
+- [x] `ui/complex/Dialog.tsx`: the profile dialog's native-dialog shell, for the picker and the welcome (ProfileDialog itself untouched)
+- [x] `src/v2/onboarding/`: `seen.ts` (localStorage per user id, try/catch), `placement.ts` (pure, tested), `steps.ts`, `Welcome.tsx`, `Tour.tsx`, `Onboarding.tsx` mounted in `AppV2`
+- [x] Tour targets tagged `data-tour`: both left-column asides, each sidebar section (wrapper div), each phone tab, the Export button
+
+### Review
+Checked:
+- tsc app 91 (baseline), worker 0; eslint clean on every changed file; vitest 188 (181 + 7 new: placement and the seen flag)
+- Desktop editor 1280×800: all 65 sidebar control positions identical before and after; left column and Export unchanged
+- Welcome shows on first editor open, focus on "Take the tour"; Escape and Skip count as seen; no welcome after reload
+- Tour, desktop: Templates (ring on the left column, popover right), Marks and Motion (popover left; Motion scrolled into view inside the sidebar), Export (below), Done ends it; collapsing the left column mid-step moves the ring to the rail; Escape ends it
+- Tour, phone 375×812: rings on the Templates, Marks and Motion tabs with the popover above the tab bar, Export below
+- Empty state with a fresh account (`?user=b`): light and dark, 1280, 768 and 375 wide (158px cards, no sideways scroll); hover lift; focus returns to the card after the picker closes
+- Picker: search filters ("grid" → 7), Escape closes; picking Noise Halftone Grid created a pattern with that name and opened the welcome, the whole new-user path
+- No console errors. Local state restored afterwards (account A signed in, light theme, B's test pattern deleted)
+
+Changed from the plan:
+- The tour ring and popover re-enter at each step (ds-enter) instead of gliding: the ring changes size between targets and CLAUDE.md rules out animating width and height
+- The card's discs show Noise Halftone, Pixel Grid and Clouds: the first three picked read too pale at 40px
+- Added a MutationObserver (childList only) so the ring follows controls that are swapped or pushed down (the rail, Field appearing)
+
+Not verified:
+- Reduced motion live (the CSS rules are generated; the pane can't emulate the setting)
+- A real phone
+- Heading contrast: `fg-subtle` on white is 2.8:1, just under 3:1 for large text (dark passes at 3.9:1)
+- "Seen" is per browser: a new device shows the welcome once more

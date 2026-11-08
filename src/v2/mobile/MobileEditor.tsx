@@ -67,6 +67,7 @@ export function MobileEditor() {
           <button
             key={id}
             type="button"
+            data-tour={id}
             aria-pressed={open === id}
             onClick={() => choose(id)}
             className={cn(

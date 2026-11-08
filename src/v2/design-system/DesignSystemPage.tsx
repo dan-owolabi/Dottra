@@ -34,7 +34,7 @@ const COLOR_TOKENS = [
 ];
 const POPOVER_TOKENS = ['popover', 'popover-control', 'popover-active', 'popover-fg', 'popover-fg-muted', 'popover-danger'];
 const TYPE_TOKENS: [string, string][] = [
-  ['ds-heading', '15 / heading'], ['ds-label', '13.5 / field label'], ['ds-field', '12.5 / field value'],
+  ['ds-display', '32 / page statement'], ['ds-heading', '15 / heading'], ['ds-label', '13.5 / field label'], ['ds-field', '12.5 / field value'],
   ['ds-title', '12.5 / section title'], ['ds-ui', '12 / buttons, segments, menus'], ['ds-value', '11.5 / numbers'],
   ['ds-caption', '10 / captions'],
 ];
