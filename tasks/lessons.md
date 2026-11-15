@@ -161,3 +161,62 @@ The real bugs, sliders with no `step` and inputs that clamp mid-typing, only sho
 - Follow the reference's gradient literally (mindcloud: a dark band at the top, the brand colour, then the page). Ask for, or take, the exact proportions the user gives (the dark band was set to 15%), and ease every blend (smoothstep stops). A straight blend meeting a flat colour shows a band.
 - The user wants white text on the orange sky even where it's under 4.5:1. Say the number once, then do it their way.
 - Text over a gradient needs its contrast checked at every point it covers, in both themes. The accent is mid-luminance, so greys fail on it; use the strong text colour. Simulate the gradient (oklab) against the real element positions before picking stops.
+
+### A product demo in the hero plays like a video: fast, in colour, never waiting on the visitor
+**What happened (9 Nov 2026):** The user asked for the hero's editor to show its controls being used, like orelin.app's hero video (a Screen Studio recording). I built the real editor with a scripted cursor and a zooming camera, but the first cut was slow (1–2.6s holds, 1s cursor moves, soft springs), it paused whenever the mouse moved over it, it played a monochrome dash pattern, and its scroll tilt barely moved. The user's feedback: "not smooth and a bit slow", "it should sell the product", "on loop, fast, engaging", "add colours to the pattern, not orange", and "the tilt is not it".
+**Rule:**
+- A hero demo runs at video pace. A pattern change lands every second or so, a finished look holds about 1.5s, cursor moves take 0.25–0.5s, and the camera springs settle in about 0.6s. It loops, and hover never pauses it. Only a press inside hands it over.
+- Every step must visibly change the pattern. Pick looks that differ in mark, field and motion together, and keep the zoom wide enough (about 1.45×) that the canvas stays in view while the controls are used.
+- Showcase patterns in colour: a palette along the field, not the brand orange and not the default monochrome. Tune it per theme.
+- When JS animates an element's scale, set `will-change: transform` only while the scale moves, then drop it so the element redraws sharp.
+- `animation-timeline: view()` and `scroll()` use the nearest scroll container, and `overflow: hidden` makes one. Clip with `overflow: clip` instead. Keep the same `perspective()` in both keyframes, so only the angle moves.
+- "Like this image" for a tilt means matching its geometry (which edge recedes, how strong the perspective is), not just adding some rotateX.
+
+### No eyebrows
+**What happened (9 Nov 2026):** The user asked to remove every eyebrow on the site: the small capitalised labels over headings, and the hero's pill.
+**Rule:** Section headings on Dottra's pages stand alone, with no label above them. Small uppercase tags inside cards (the How it works nodes) aren't eyebrows.
+
+### Showcase colour: the user's reference palettes, each ground under its own family's marks
+**What happened (15 Nov 2026):** For the hero demo I gave the pattern a four-step palette (blue, violet, pink, cyan) on the editor's grey canvas. The user called it "ugly as fuck" (hard colour bands, magenta beside teal), then asked "why do you like purple and red". They loved Klein blue with white, asked for a mix with coloured backgrounds and gradients, and said visitors shouldn't be able to use the editor from the hero. I answered with three unrelated worlds (Klein blue, forest with sky-mint-yellow, butter yellow with green-teal-navy): "you need to learn colour combinations better". I then narrowed to one Klein-blue system, and the user sent four references (the demoday deck site, Kit's milestone cards, the tutu and Mivi brand boards) with "use these colors, more colors, i need these exact colors". From my first set built on them they asked for orange to be added and turned down the navy, neon yellow and dark green grounds.
+**Rule:**
+- When the user sends colour references, the palette is theirs: use those colours, many hues, and pair them the way the references do. Don't narrow them to one hue because a skill or an earlier rule says so.
+- Each look is one pair from a reference: a tint under its own deeper shade (light blue under sky to navy, lilac under periwinkle to violet, lime under green), or a vivid ground under its tint and white (magenta under lavender to white, orange under peach to white). The gradient on the marks stays in that family or a neighbour (orange to magenta on peach).
+- For this demo: no dark grounds, no yellow and no dark green. Orange is in, and opens the loop.
+- Don't reach for purple-to-pink on my own. It's the generic tech gradient.
+- Reference images pasted in chat are saved as files in the session's images folder, so sample them (convert with `sips`, read the pixels) instead of reading hexes by eye.
+- A dot pattern needs its own ground colour. Marks on the editor's grey look like a screenshot, not artwork. The ground is solid; gradients go on the marks.
+- Colour along a field is a smooth ramp (about 16 palette steps), never a few hard bands.
+- Before showing colours, draw the candidates side by side on the real looks (the export renderer, from the store). Compare shapes there too: wave stripes were rejected whatever the mark.
+- Check a motion across its whole cycle before using it in a look, not at one frame. Glow fades the marks to almost nothing mid-cycle; Pulse, Wave, Ripple, Sweep and Spiral stay readable.
+- A product demo on the landing page is a video: the editor is `inert`, so it takes no clicks, keys or focus. The page's own buttons lead into the editor.
+
+### A new reference is not a licence to redo work the user already accepted
+**What happened (15 Nov 2026):** With the six pastel looks in place (pass 9), the user sent three neon gradient references (the limitless texture, and the Base, Push and All-Out mesh gradients) with "the point of it is to pop out". I replaced every look's colours, grew the marks past 100% and swapped two marks (Dash for Bar, Cross for Dot), with two looks on black. The user: "don't use blue and pink please, for the gradient, and only pick 3 gradients and add it to the existing patterns". I first read that as no blue and no pink anywhere (they meant the one blue-to-pink gradient), then put three gradients over all six looks, still replacing them. The user: "you have spoilt the whole thing, let's go back to before i sent you gradient ideas". Reverted to pass 9.
+**Rule:**
+- "Add it to the existing patterns" means the existing looks stay as they are and the new thing goes in beside them, or onto one of them as a trial. Never replace a set the user has already accepted in one go.
+- When references arrive without words, or with a one-line steer, show the idea on one look (or on a board) and ask before touching the rest. Six looks changed at once leaves nothing to compare against and nothing to keep.
+- A colour change is a colour change: leave the marks, sizes, fields and motions alone unless asked.
+- "Don't use A and B for the gradient" names one gradient (A to B), not two banned hues. Say which reading was taken.
+- Neon multi-hue gradients on black or cyan, with marks swollen until they merge, did not land for this demo. The pass 9 pairs (a tint under its own deeper shade, a vivid ground under its tint and white) are the ones the user chose to keep.
+- `editorDemo.ts` and `LiveEditor.tsx` are untracked, so git can't restore them. Before a rewrite of an untracked file, copy it to the scratchpad. This revert was only possible because the old text was in the transcript.
+- Editing a file by script: anchor on text that occurs once (check with a count), and re-read the result. A `];` anchor matched inside a type and cut the list in half.
+
+### A gradient the user sends replaces one look, and its darkest end is not its main colour
+**What happened (15 Nov 2026):** After the revert, the user asked for "mindblowing patterns" (the six looks became line art and Flow-turned marks), then "use white instead of light creame", then sent a lime to mint to aqua to slate to black gradient to replace the orange opening look. I put small squares (6–94%) on a black ground, so the canvas was mostly black: "the first one, black shouldn't be the main color". The user also sent a screenshot with a peach ground after I had changed it to white (their page still held the old opening design), and asked for "the whole thing to be smoother".
+**Rule:**
+- When a reference gradient ends in black (or white), that end is where the gradient goes, not the look's colour. Measure it on the board: the bright stops should cover most of the canvas. Here: big tiles (70–92%), the ramp weighted to its light end (`ink, slate, aqua, aqua, mint, citron, citron`), black only along the far edge and in the gaps.
+- A dark ground under small marks is a dark picture, whatever the marks' colours. If the ground must be dark, the marks must nearly fill their cells.
+- Marks that nearly fill their cells can't take a full motion swing: at Amplitude 0.8 the tiles swell into flat bands (the "swollen until they merge" look already rejected). Give the look its own Amplitude (0.2) and have the cursor set it.
+- "White, not cream": the ground under a warm gradient is `#FFFFFF`. Don't tint a ground toward the marks unless asked.
+- The opening design is loaded once per page load, so a hot reload keeps the old one while the loop plays the new looks. After changing `load()` or `LOOKS`, reload the dev page before saying it's ready, and tell the user to reload; a screenshot showing a colour that's no longer in the code is a stale page, so say that rather than changing it again.
+- "Smoother" with frame pacing already clean (p99 about 9 ms) means the cuts: every click swapped the whole pattern in one frame. Measure first, then fix what the measurement leaves (a short dissolve between designs), and say which reading was taken.
+- "Show me all the patterns" is a board: every look in one image, drawn by the real renderer from the store, sent as a file. Send it as soon as it exists; the user asked twice while I was still building.
+
+### "Pop more" is contrast and depth, not just brighter hues
+**What happened (15 Nov 2026):** The gradient tiles (pass 11) used the gradient's soft stops (slate, aqua, mint, citron) at near-uniform size (70–92%). It read flat and pastel: "make the first one pop more". Then "make no 7 the first one": the user numbers looks by the board I sent.
+**Rule:**
+- A look pops when it has a clear light source: one near-white highlight, saturated mid stops, and a dark far end, with mark size falling away from the light (92% → 60%). Uniform size plus mid-value colours is flat however many hues it has.
+- Take the saturated stops from the user's own gradient before inventing new ones; say which colours came from their image (the blue here did) when an earlier note ruled that hue out.
+- When "more X" is a matter of taste, render a board of variants, pick one, and keep the board to offer the runner-up.
+- Board numbers are the user's names for the looks. Label every tile with its number, and send a fresh board in the new order after reordering, so the numbers in the next message mean what the user sees.
+- Reordering the loop means changing both `LOOKS` (last entry = opening) and the hard-coded mark, field and motion in `load()`; check the store after a reload.

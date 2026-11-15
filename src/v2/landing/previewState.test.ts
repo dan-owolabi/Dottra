@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildAnimatedConfigFrom } from '../../components/export/exportConfig';
-import { GRAPH_FIELDS, GRAPH_MARKS, GRAPH_MOTIONS, graphState, templateState } from './previewState';
+import { GRAPH_FIELDS, GRAPH_MARKS, GRAPH_MOTIONS, graphState } from './previewState';
+import { findTemplate } from '../templates/apply';
+import { MARK_OPTIONS } from '../components/ui/complex/IconPicker';
+import { DEMO_DESIGN, DEMO_MARKS } from './editorDemo';
 
 describe('landing previews', () => {
   it('every graph combination builds a playable design', () => {
@@ -17,9 +20,10 @@ describe('landing previews', () => {
           }
   });
 
-  it("the editor shot's template loads in each theme", () => {
-    expect(templateState('backdrop-ripple', 'light')?.backgroundColor).toBe('#f6f6f6');
-    expect(templateState('backdrop-ripple', 'dark')?.backgroundColor).toBe('#111111');
-    expect(templateState('no-such-template', 'light')).toBeNull();
+  it("the hero editor's design and the marks its cursor picks exist", () => {
+    // The script works the Field section, which only shows when size follows the field
+    expect(findTemplate(DEMO_DESIGN)?.size.sizeMode).toBe('field');
+    const labels = MARK_OPTIONS.map((o) => o.label);
+    for (const mark of DEMO_MARKS) expect(labels).toContain(mark);
   });
 });

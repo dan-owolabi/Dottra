@@ -1,11 +1,10 @@
-import { templateToState, useStore } from '../../store';
+import { useStore } from '../../store';
 import { allActive } from '../../store/slices/grid';
 import type { UiTheme } from '../../store/slices/ui';
 import type { FieldType } from '../../core/field';
 import type { MarkType } from '../../core/marks';
 import type { AnimationType } from '../../core/motion';
-import { findTemplate } from '../templates/apply';
-import { THEME_ARTWORK, themeColours } from '../templates/themeColors';
+import { THEME_ARTWORK } from '../templates/themeColors';
 import { V2_START } from '../projects/defaultDesign';
 import type { EditorState } from './LivePattern';
 
@@ -36,12 +35,4 @@ export function graphState(mark: GraphMark, field: GraphField, motion: GraphMoti
     backgroundColor: THEME_ARTWORK[theme].backgroundColor,
     primaryColor: V2_START.primaryColor,
   };
-}
-
-/** A template as the editor loads it, in this theme's colours (the editor shot's design) */
-export function templateState(id: string, theme: UiTheme): EditorState | null {
-  const t = findTemplate(id);
-  if (!t) return null;
-  const loaded = { ...useStore.getInitialState(), ...templateToState(t) };
-  return { ...loaded, ...themeColours(theme, loaded) } as EditorState;
 }

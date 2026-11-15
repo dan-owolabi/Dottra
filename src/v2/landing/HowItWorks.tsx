@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { cn } from '../design-system/cn';
 import { IconMarkCross, IconMarkDash, IconMarkDia, IconMarkDot } from '../components/icons/mark-icons';
 import { Button } from '../components/ui/primitives/Button';
+import { PAGE_BUTTON } from './styles';
 import { SegmentedControl } from '../components/ui/primitives/SegmentedControl';
 import { NEW_PROJECT_URL } from '../projects/api';
 import type { UiTheme } from '../../store/slices/ui';
@@ -83,10 +84,9 @@ export function HowItWorks({ theme }: { theme: UiTheme }) {
   return (
     <section id="how" className="scroll-mt-[24px] w-full max-w-[1120px] mx-auto px-[16px] sm:px-[24px] mt-[120px] md:mt-[160px]">
       <SectionHeader
-        label="How it works"
         title="Marks, field and motion, wired into a pattern."
         line="Change any part and the pattern redraws."
-        action={<Button size="lg" onClick={() => { window.location.href = NEW_PROJECT_URL; }}>Open the editor ↗</Button>}
+        action={<Button size="lg" className={PAGE_BUTTON} onClick={() => { window.location.href = NEW_PROJECT_URL; }}>Open the editor ↗</Button>}
       />
 
       {/* The floor: a still dot grid, Pryzm's graph paper in Dottra's own terms */}

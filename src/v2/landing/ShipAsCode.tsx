@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Button } from '../components/ui/primitives/Button';
+import { PAGE_BUTTON } from './styles';
 import { NEW_PROJECT_URL } from '../projects/api';
 import type { UiTheme } from '../../store/slices/ui';
 import { LivePattern } from './LivePattern';
@@ -17,10 +18,9 @@ export function ShipAsCode({ theme }: { theme: UiTheme }) {
   return (
     <section id="export" className="scroll-mt-[24px] w-full max-w-[1120px] mx-auto px-[16px] sm:px-[24px] mt-[120px] md:mt-[160px]">
       <SectionHeader
-        label="Export"
         title="Ship it as code, not just video."
         line="Export a React component or CSS, or render MP4, GIF, PNG and SVG."
-        action={<Button size="lg" onClick={() => { window.location.href = NEW_PROJECT_URL; }}>Start a pattern →</Button>}
+        action={<Button size="lg" className={PAGE_BUTTON} onClick={() => { window.location.href = NEW_PROJECT_URL; }}>Start a pattern →</Button>}
       />
 
       <div className="relative mt-[40px] h-[360px] md:h-[440px] overflow-hidden rounded-ds-popover border border-ds-hairline">

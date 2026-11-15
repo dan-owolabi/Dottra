@@ -22,9 +22,6 @@ import type { UiTheme } from '../../store/slices/ui';
 const RADIAL =
   "bg-[radial-gradient(201.67%_105.6%_at_50%_-6.34%_in_oklab,color-mix(in_oklab,var(--ds-accent)_10%,black)_0%,color-mix(in_oklab,var(--ds-accent)_20%,black)_24.25%,color-mix(in_oklab,var(--ds-accent)_55%,black)_40.62%,var(--ds-accent)_60.21%,color-mix(in_oklab,var(--ds-accent)_55%,var(--ds-canvas))_78.77%,var(--ds-canvas)_96.71%)]";
 const MELT = "[mask-image:linear-gradient(black_0%,black_72%,rgb(0_0_0/0.7)_84%,transparent_100%)]";
-/** The closing card: the same dome, ending in the accent instead of the page */
-const CARD =
-  "bg-[radial-gradient(201.67%_105.6%_at_50%_-6.34%_in_oklab,color-mix(in_oklab,var(--ds-accent)_10%,black)_0%,color-mix(in_oklab,var(--ds-accent)_20%,black)_24.25%,color-mix(in_oklab,var(--ds-accent)_55%,black)_40.62%,var(--ds-accent)_60.21%,var(--ds-accent)_100%)]";
 
 /** The beam's colours, top to bottom: clear, light orange, peach, the accent, a pale fade */
 const BEAM_STOPS = [
@@ -38,18 +35,13 @@ const BEAM_STOPS = [
 /**
  * The sky, its light beam, and a live Dottra pattern drawn faintly in the page colour. The
  * landing page has its own looks (`sequence`, see backdrops.ts), so it doesn't repeat sign-in's.
- * `clear` masks the pattern away behind the text. `card` is the closing card's version.
+ * `clear` masks the pattern away behind the text.
  */
-export function Sky({ theme, sequence, clear, card = false }: {
-  theme: UiTheme;
-  sequence: BackdropVariant[];
-  clear: string;
-  card?: boolean;
-}) {
-  const beamId = card ? 'sky-beam-card' : 'sky-beam';
+export function Sky({ theme, sequence, clear }: { theme: UiTheme; sequence: BackdropVariant[]; clear: string }) {
+  const beamId = 'sky-beam';
   return (
     <>
-      <div aria-hidden="true" className={cn("absolute inset-x-0 top-0", card ? cn("bottom-0", CARD) : cn("h-[95%]", RADIAL, MELT))} />
+      <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-[95%]", RADIAL, MELT)} />
 
       {/* The light beam: blurred and added, as mindcloud's is */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-full flex justify-center mix-blend-plus-lighter blur-[56px]">

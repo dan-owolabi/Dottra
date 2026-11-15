@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/sora";
 @import "./v2/design-system/tokens.css";
 
 @custom-variant dark (&:is(.dark *));

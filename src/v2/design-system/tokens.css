@@ -143,6 +143,9 @@
   --text-ds-display: 32px;    --text-ds-display--letter-spacing: -0.8px;  --text-ds-display--line-height: 1.1;
   /* The landing page's headline only (phones use ds-display) */
   --text-ds-hero:    56px;    --text-ds-hero--letter-spacing:    -1.6px;  --text-ds-hero--line-height:    1.05;
+  /* Headings on the landing page (trying Sora; self-hosted via @fontsource-variable/sora). The
+     app's UI stays in Geist. */
+  --font-ds-display: 'Sora Variable', 'Geist Variable', sans-serif;
 
   --radius-ds-chip:    4px;
   --radius-ds-icon:    6px;

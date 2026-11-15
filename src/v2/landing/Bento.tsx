@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '../design-system/cn';
 import { IconShare } from '../components/icons';
+import { Button } from '../components/ui/primitives/Button';
+import { PAGE_BUTTON } from './styles';
 import { NEW_PROJECT_URL } from '../projects/api';
 import { editedAgo } from '../projects/relativeTime';
 import type { UiTheme } from '../../store/slices/ui';
@@ -19,7 +21,7 @@ const DOTS = "shrink-0 rounded-ds-control bg-ds-surface border border-ds-hairlin
 function Caption({ title, line }: { title: string; line: string }) {
   return (
     <div className="px-[8px] pb-[6px]">
-      <h3 className="text-ds-heading font-medium text-ds-fg-strong">{title}</h3>
+      <h3 className="font-ds-display text-ds-heading font-medium text-ds-fg-strong">{title}</h3>
       <p className="mt-[4px] max-w-[460px] text-ds-label text-ds-fg-muted">{line}</p>
     </div>
   );
@@ -142,7 +144,7 @@ function AutosaveMock() {
 export function Bento({ theme }: { theme: UiTheme }) {
   return (
     <section aria-label="After the editor" className="w-full max-w-[1120px] mx-auto px-[16px] sm:px-[24px] mt-[120px] md:mt-[160px]">
-      <SectionHeader label="After the editor" title="Take it anywhere." line="Export it, share it, come back to it." />
+      <SectionHeader title="Take it anywhere." line="Export it, share it, come back to it." />
       <div className="mt-[40px] grid md:grid-cols-2 gap-[12px]">
         <div className={cn(CARD, "md:col-span-2")}>
           <ExportMock theme={theme} />
@@ -158,12 +160,7 @@ export function Bento({ theme }: { theme: UiTheme }) {
         </div>
       </div>
       <div className="mt-[24px] flex justify-center">
-        <a
-          href={NEW_PROJECT_URL}
-          className="text-ds-label text-ds-fg-muted hover:text-ds-fg-strong transition-colors rounded-ds-control outline-none focus-visible:ring-2 focus-visible:ring-ds-accent"
-        >
-          Start a pattern →
-        </a>
+        <Button size="lg" className={PAGE_BUTTON} onClick={() => { window.location.href = NEW_PROJECT_URL; }}>Start a pattern →</Button>
       </div>
     </section>
   );

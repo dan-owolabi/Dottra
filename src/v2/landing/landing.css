@@ -21,3 +21,43 @@
 @media (prefers-reduced-motion: reduce) {
   .bento-in-1, .bento-in-2, .bento-in-3, .bento-swap-out, .bento-swap-in { animation: none; }
 }
+
+/* The closing card's line-art mark: each dot breathes in turn (opacity and scale, from its centre) */
+@keyframes mark-breathe { 0%, 100% { opacity: 0.45; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+.mark-breathe circle { transform-box: fill-box; transform-origin: center; animation: mark-breathe 4s ease-in-out infinite; }
+.mark-breathe circle:nth-child(2) { animation-delay: 0.8s; }
+.mark-breathe circle:nth-child(3) { animation-delay: 1.6s; }
+.mark-breathe circle:nth-child(4) { animation-delay: 2.4s; }
+.mark-breathe circle:nth-child(5) { animation-delay: 3.2s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mark-breathe circle { animation: none; opacity: 0.8; }
+}
+
+/*
+ * The hero's editor leans back like a screen on a desk (the Yeba shot): its top falls away into
+ * the page, its bottom comes forward. It stands up as the page scrolls, flat by 520px down, where
+ * the editor fills the screen. Scroll-driven, transform only, no JS; the perspective is the same
+ * at both ends so only the angle and size move. Browsers without scroll timelines, and reduced
+ * motion, show it flat.
+ */
+@keyframes editor-tilt {
+  from { transform: perspective(1000px) rotateX(22deg) scale(1.04); }
+  to { transform: perspective(1000px) rotateX(0deg) scale(1); }
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .editor-tilt {
+      animation: editor-tilt linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 520px;
+    }
+  }
+}
+
+/* The demo cursor's click: a ring that opens and fades where it pressed */
+@keyframes demo-ring {
+  from { opacity: 0.7; transform: scale(0.4); }
+  to { opacity: 0; transform: scale(1.5); }
+}
+.demo-ring { animation: demo-ring 520ms cubic-bezier(0.2, 0, 0, 1) both; }

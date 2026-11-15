@@ -5104,3 +5104,145 @@ Not verified:
 - Reduced motion live
 - Tablet widths
 - A real phone
+
+### The working editor in the hero; tilt, top space, no eyebrows (9 Nov 2026, pass 7)
+- [x] **The editor in the hero is live** (`LiveEditor.tsx` replaces the screenshot and `EditorShot.tsx`).
+  - It's the real sidebar on the store, with the canvas drawing the store's design. It's laid out at 1440×900 and scaled to fit.
+  - The top bar is honest: the pattern's name and an "Open in editor" button. That button opens the design, with every tweak, as a new pattern (`/new?share=`). If the link would be over 8,000 characters, it opens the template instead.
+- [x] **The demo** (`editorDemo.ts`, after orelin.app's Screen Studio video):
+  - A cursor clicks the real buttons and drags the real sliders.
+  - A camera springs in on the controls and back out, following the cursor.
+  - It loops through three looks: hex rings rippling, triangles in a diagonal wave, and dots on turbulence clouds (the opening design, so the loop never jumps).
+  - It keeps playing on hover. A press inside hands it over, and the sidebar scrolls again.
+  - It waits offscreen. With reduced motion there's no script.
+- [x] **The design:** Clouds on a 40×40 grid, in a four-step palette (blue, violet, pink, cyan), deeper in light and brighter in dark.
+- [x] **`LivePattern`:** observers are set up once, and new designs swap in without recreating them. New props: `playing` (Pause holds the frame) and `density` (sharp under zoom).
+- [x] **The tilt:** the editor leans back (`perspective(1000px) rotateX(22deg) scale(1.04)`) and stands up over the first 520px of page scroll. It's CSS scroll-driven, transform only, and flat with reduced motion or without scroll timelines. The hero is now `overflow-clip`, so the timeline reads the page.
+- [x] **Spacing and eyebrows:**
+  - The hero content starts lower: 136px on desktop, 96px on phones.
+  - No eyebrows: the section labels, the FAQ label and the hero pill are gone.
+
+Checked:
+- tsc app 91, eslint clean, vitest 190, `vite build` passes
+- 1512×820 in light and dark, and 375:
+  - The loop ran through all three looks, with the menus opening and options picked.
+  - Frame times averaged 114 fps on a 120Hz screen, with no frame over 33ms.
+  - The camera moved at most 15px and 0.009× zoom per frame, so there are no jumps.
+  - The tilt changes with scroll.
+  - The share link is 7,041 characters and decodes to the current design.
+  - No sideways scroll.
+  - Phones show the canvas alone.
+
+Not verified:
+- Reduced motion live
+- Firefox, which has no scroll timelines (the editor should be flat)
+- Opening the share link through a real sign-in
+- A real phone
+
+### The hero demo: view-only, three coloured looks (15 Nov 2026, pass 8)
+- [x] **View-only.** The editor stage is `inert`: no clicks, keys, focus or tooltips. The viewport is `role="img"`, with a label describing the demo.
+  - The takeover on press is gone, along with the "Open in editor" share link and the landing page's `TooltipLayer`.
+  - The top bar shows the editor's real Share and Export buttons, as a video would.
+  - The script still drives the controls: programmatic clicks and input events work inside `inert`.
+- [x] **Three looks, each with its own background and a three-hue gradient on its marks** (16 palette steps, no hard bands, no orange, no purple):
+  - A halftone orb of dots, rippling, on Klein blue `#1F3DFF`: blue, then sky, then a white middle. This is the opening design, and phones show it.
+  - Hex stripes in a wave, on forest `#06291F`: sky, then mint, then yellow.
+  - Dashes along a flow field, sweeping, on butter yellow `#F4E27A`: green, then teal, then navy.
+- [x] **The cursor sets the colours.** Each pass, it taps Background and then Mark in the Color section. Their pickers open outside the stage, so a tap sets the colour through the store's setter.
+  - Each pass also drags Min or Max size only when it changes.
+  - The design keeps its own colours in both themes.
+
+Checked:
+- tsc app 91, eslint clean, vitest 190, `vite build` passes, no console errors
+- 1512×820 in light and dark:
+  - The loop ran Hex, Dash and Dot, with the field, background, palette and motion changing each pass, at about 7.5–9s per look.
+  - A real click on a sidebar control changed nothing and took no focus, and the demo kept playing.
+- 375: the orb plays alone, with no sideways scroll.
+
+Not verified:
+- Reduced motion live (the orb should hold still)
+- Firefox
+- A real phone
+
+Rejected by the user: the three unrelated colour pairs ("learn colour combinations better"). Next: one Klein-blue system (blue, its tints, near-black, cream), with gradients only between neighbours. See lessons.md.
+- [x] **Mac window bar** on the editor frame: traffic lights, with "dottra.app" as the title. Checked at 1512; not yet at 375.
+
+### The hero demo: six looks in the reference colours (15 Nov 2026, pass 9)
+Asked for: no hex wave stripes; the colours from the four references (demoday, Kit, tutu, Mivi), more of them, as gradients; then orange added, and the navy, neon yellow and dark green grounds taken out.
+- [x] **Six looks**, each a solid ground under a two-colour gradient on its marks (`LOOKS` in `editorDemo.ts`):
+  - Dia, Distance → Spread, Pulse: light blue `#BFE3FF`, sky to navy.
+  - Pixel, Directional → Row, Wave: magenta `#F03AA5`, lavender to white.
+  - Cross, Radial → Radius, Spiral: lime `#C8F169`, green to dark green.
+  - Dash, Noise → Flow, Sweep: peach `#FFD9C2`, orange to magenta.
+  - Hex, Noise → Turb, Wave: lilac `#D8C7FF`, periwinkle to violet.
+  - Dot, Distance → Hollow, Ripple: orange `#FF6A2B`, peach to a white middle. The opening design, and what phones show.
+- [x] No Wave field (stripes) and no Glow motion (it fades the marks out mid-cycle).
+- [x] `LiveEditor.tsx` opens on the orange orb and sets the Turb and Flow noise the other looks use.
+
+Checked:
+- tsc app 91, eslint clean, vitest 190, `vite build` passes, no console errors
+- 1280×800, light: all six looks seen at rest in the live loop, about 8–10s each
+- 375, by measurement: one canvas (the orange orb), no sideways scroll, the Mac bar inside the frame
+
+Not verified:
+- The hexes are read by eye from the pasted references, not sampled
+- Dark theme this pass (the looks' colours don't change with the theme)
+- 375 by eye, reduced motion live, Firefox, a real phone
+
+### The hero demo: neon gradients tried and reverted (15 Nov 2026, pass 10)
+Asked for: colours that pop, from three new references (the limitless texture; the Base, Push and All-Out mesh gradients); then no blue-to-pink gradient, only three gradients, added to the existing patterns; then "you have spoilt the whole thing, let's go back to before i sent you gradient ideas".
+- [x] Tried: all six looks recoloured with gradients sampled from the references (limitless, Base, All-Out), marks grown past 100%, Dash swapped for Bar and Cross for Dot, two looks on black. Rejected.
+- [x] **Reverted to pass 9**: `LOOKS` and its colours in `editorDemo.ts`, and the opening design in `LiveEditor.tsx` (orange orb, peach to white, 8–100), restored from the text read before the change. The six looks are the ones listed under pass 9 above.
+
+Checked:
+- tsc app 91, eslint clean, vitest 190, `vite build` passes
+- 1280×800, light, in the live loop: all six pass 9 looks reached with the expected mark, field, sizes, ground and motion in the store (Dia on light blue, Pixel on magenta, Cross on lime, Dash on peach, Hex on lilac, Dot on orange)
+- No gradient-pass names left in `src/v2/landing/` (`GLOW`, `BASE`, `outLime`, `baseCyan`)
+
+Not verified:
+- A clean console: the four errors in the buffer date from a broken mid-edit state earlier in the pass, and the buffer wasn't cleared
+- Dark theme, 375, reduced motion, Firefox, a real phone (unchanged from pass 9)
+
+### The hero demo: seven looks, the gradient opener, dissolves (15 Nov 2026, pass 11)
+Asked for: "mindblowing patterns, these feel basic", more of the reference colours; white instead of cream; the orange opening look replaced with the lime-to-black gradient; "the whole thing to be smoother"; all the current patterns shown; black not the main colour of the first one.
+- [x] **Seven looks** (`LOOKS` in `editorDemo.ts`): gradient tiles (opens and closes the loop), hatched sphere (L-Dash at 45°, thickness by field, navy on light blue), brush strokes (Dash on Flow, orange to magenta on white), lattice (Cross, white middle on magenta), engraving (L-Dash on Turb, green on lime), leaves (Eclipse on Flow, violet to white on green), hex contours (Hex on Turb, quantized, plum on lilac).
+- [x] **White, not cream**: the brush strokes' ground is `#FFFFFF`; no cream or peach left in `src/v2/landing/`.
+- [x] **The gradient opener, black no longer the main colour**: Pixel 70–92% (was 6–94%), Distance → Hollow from Top Center, marks `ink, slate, aqua, aqua, mint, citron, citron` on ink. Lime, mint and aqua cover the canvas; black is the bottom edge and the gaps.
+- [x] **Its own Amplitude (0.2)**: `Look.amplitude` (0.8 unless given); the cursor drags the Motion section's Amplitude slider before picking the motion, down for the opener and back up for the next look. `load()` takes the opener's sizes and amplitude from `LOOKS` (`OPENING_SIZES`, `OPENING_AMPLITUDE`), so the two can't drift.
+- [x] **Dissolves** (`LivePattern`, `dissolve` prop, on for the hero's `StoreCanvas` only): a changed design fades in over the last frame (kept on a second canvas) for as long as it's been since the change before, up to 300 ms; changes under 24 ms apart (a smooth drag) draw straight. No allocation in the loop; off under reduced motion and while paused. Sky and the How it works graph are unchanged.
+
+Checked:
+- tsc app 91, eslint clean on `src/v2/landing/`, vitest 190, `vite build` passes
+- A board of all seven looks drawn at rest by the export renderer from the store (sent to Danny)
+- The opener at eight points of its ripple at Amplitude 0.2: the tiles stay separate throughout
+- 1280×800, light, live after a reload: the opener shows with Min 70 / Max 92; over 57 s the loop ran leaves → hex contours → gradient tiles → hatched sphere → brush strokes with the expected mark, field, ground and motion in the store; Amplitude dragged to 0.2 before Ripple and back to 0.8 before Spiral; no errors thrown
+- The dissolve, by sampling canvas pixels after a click: the values move gradually over about 200–300 ms instead of in one frame
+
+- Frame pacing with the dissolve on, 34 s of the loop (4103 frames): p50 8.3 ms, p99 9.3 ms, max 17.1 ms, none over 20 ms; the same as before it
+- Console after a fresh reload: no errors (the ones in the buffer were from hot reloads mid-edit)
+
+Not verified:
+- Lattice and engraving live in this pass (their settings didn't change; they're on the board)
+- Dark theme, 375, reduced motion live, Firefox, a real phone
+
+### The hero demo: brighter gradient tiles, hex contours first (15 Nov 2026, pass 12)
+Asked for: "make the first one pop more", "then make no 7 the first one" (numbers from the board: 1 = gradient tiles, 7 = hex contours).
+- [x] **Gradient tiles pop**: saturated stops from Danny's gradient instead of the pastel ones (`ink, cobalt, azure, aqua, mint, citron, glint` on ink), a near-white lime core at the top, and tiles shrinking from 92% to 60% away from the light (was 70–92%), so the look has depth as well as colour. Max stays 92 and Amplitude 0.2, so the ripple never merges the tiles. Picked from a board of six variants (D).
+- [x] **Hex contours opens and closes the loop**: it is now the last entry in `LOOKS`, and `load()` in `LiveEditor.tsx` sets it (Hex, Turb, quantize 5, inverted, Pulse, plum on lilac). The gradient tiles are the first look the cursor builds.
+- [x] Loop order: hex contours → gradient tiles → hatched sphere → brush strokes → lattice → engraving → leaves → hex contours.
+
+Checked:
+- tsc app 91, eslint clean on `src/v2/landing/`, vitest 190, `vite build` passes
+- A board of all seven looks in the new order, drawn by the export renderer from the store (sent to Danny)
+- 1280×800, light, live after a reload: the store opens on hexagon / turbulence / pulse; the cursor then sets pixel (2.3 s), Hollow (19.6 s), the ink ground (21.4 s), Amplitude 0.79 → 0.2 (22.4–23.0 s), Ripple (24.1 s), origin top centre
+- Console after the pass 12 marker: no errors
+
+Not verified:
+- A live screenshot of the tiles at rest (both shots landed after the next look had started; the board shows the look)
+- Dark theme, 375, reduced motion, Firefox, a real phone
+
+### Landing page sections: write-up before content (15 Nov 2026)
+Asked for: a quick write-up of the seven sections (hero, use cases, how to use, features, FAQs, CTA, footer), with saaspo.com as the reference; Danny brings the content next.
+- [x] Write-up in `tasks/landing-sections.md`
+- [ ] Danny's content for each section
+- [ ] Rebuild the sections (plan first, once the content is in)

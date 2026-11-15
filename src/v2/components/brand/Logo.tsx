@@ -45,6 +45,17 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
+/** The mark as line art (the landing page's closing card): each dot outlined with a 1px stroke at any size */
+export function LogoMarkOutline({ className }: { className?: string }) {
+  return (
+    <svg viewBox={MARK_BOX} fill="none" stroke="currentColor" aria-hidden="true" className={className}>
+      {DOTS.map((d) => (
+        <circle key={`${d.cx}`} {...d} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      ))}
+    </svg>
+  );
+}
+
 /** "dottra" alone */
 export function Wordmark({ className }: { className?: string }) {
   return (
