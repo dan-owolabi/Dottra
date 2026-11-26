@@ -33,7 +33,8 @@ const BEAM_STOPS = [
 ];
 
 /**
- * The sky, its light beam, and a live Dottra pattern drawn faintly in the page colour. The
+ * The sky, its light beam, and a live Dottra pattern drawn faintly in light orange (Danny, 18 Nov
+ * 2026; it was the page colour, white). The
  * landing page has its own looks (`sequence`, see backdrops.ts), so it doesn't repeat sign-in's.
  * `clear` masks the pattern away behind the text.
  */
@@ -60,7 +61,7 @@ export function Sky({ theme, sequence, clear }: { theme: UiTheme; sequence: Back
       <div
         aria-hidden="true"
         className={cn(
-          "absolute inset-0 opacity-35 [--ds-fg-subtle:var(--ds-canvas)] [--ds-fg:var(--ds-canvas)] [--ds-accent:var(--ds-canvas)]",
+          "absolute inset-0 opacity-35 [--ds-fg-subtle:#FFD6BF] [--ds-fg:#FFE6D8] [--ds-accent:#FFD6BF]",
           clear,
         )}
       >

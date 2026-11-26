@@ -1,51 +1,52 @@
-import { LogoMarkOutline } from '../components/brand/Logo';
+import { GridBackdrop } from '../components/auth/GridBackdrop';
 import { Button } from '../components/ui/primitives/Button';
 import { NEW_PROJECT_URL } from '../projects/api';
-import './landing.css';
+import { cn } from '../design-system/cn';
+import { Lines } from './motion/Lines';
+import { Magnetic } from './motion/Magnetic';
+import { PRESS } from './styles';
+import type { UiTheme } from '../../store/slices/ui';
 
-/** Faint white lines on the orange: the card's inner border and the art's grid */
+/** A faint white line on the orange: the card's inner border */
 const LINE = "border-[color-mix(in_oklab,var(--ds-on-accent)_28%,transparent)]";
-const GRID = "bg-[linear-gradient(to_right,color-mix(in_oklab,var(--ds-on-accent)_22%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--ds-on-accent)_22%,transparent)_1px,transparent_1px)] bg-size-[20%_50%]";
 
 /**
- * The last way in, laid out like mindcloud.co's closing card (read from its live page): one
- * solid brand-colour card with a thin inner border, a left-aligned two-tone line over a solid
- * and an outlined button, and line art on the right: a faint grid over its top half and the
- * logo drawn in outline across the bottom. Dottra's mark is its five dots, each breathing in
- * turn (CSS: opacity and scale; still under reduced motion). The art hides on phones.
+ * The last way in: one brand-colour card (the closing cards of Wiza, n8n and Outerbase on
+ * saaspo.com), the line and its button centred over a faint pattern of white marks that plays
+ * as the hero's sky does and clears behind the words. Text is white on the orange. The card grows
+ * to full size as it rises into view (scrubbed), its heading's lines rise in, and the button is
+ * magnetic.
  */
-export function ClosingCard() {
-  const go = (url: string) => () => { window.location.href = url; };
-
+export function ClosingCard({ theme }: { theme: UiTheme }) {
   return (
     <section className="w-full max-w-[1120px] mx-auto px-[16px] sm:px-[24px] mt-[120px] md:mt-[160px]">
-      <div className="relative overflow-hidden rounded-ds-popover bg-ds-accent shadow-ds-raised grid md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] md:min-h-[340px]">
-        {/* The inner border, 9px in */}
-        <div aria-hidden="true" className={`pointer-events-none absolute inset-[9px] rounded-[7px] border ${LINE}`} />
-
-        <div className="relative flex flex-col justify-center gap-[24px] px-[28px] py-[56px] md:pl-[64px] md:pr-[24px]">
-          <h2 className="font-ds-display text-ds-display font-normal text-balance">
-            <span className="block text-ds-on-accent">Ready to make one?</span>
-            <span className="block text-ds-on-accent/75">Start a pattern in seconds.</span>
-          </h2>
-          <div className="flex flex-wrap gap-[8px]">
-            <Button className="bg-ds-on-accent hover:bg-ds-on-accent/90 text-ds-popover" onClick={go(NEW_PROJECT_URL)}>
-              Start a pattern
-            </Button>
-            <Button className={`bg-transparent hover:bg-ds-on-accent/10 border ${LINE} text-ds-on-accent`} onClick={go('#how')}>
-              See how it works
-            </Button>
-          </div>
+      <div className="scrub-grow relative overflow-hidden rounded-[28px] bg-ds-accent">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 opacity-50 [--ds-fg-subtle:var(--ds-on-accent)] [--ds-fg:var(--ds-on-accent)] [--ds-accent:var(--ds-on-accent)] [mask-image:radial-gradient(ellipse_44%_52%_at_50%_50%,transparent_58%,black_100%)]"
+        >
+          <GridBackdrop sequence={['ripple', 'flow']} cellSize={20} theme={theme} />
         </div>
+        {/* The inner border, 9px in */}
+        <div aria-hidden="true" className={`pointer-events-none absolute inset-[9px] rounded-[19px] border ${LINE}`} />
 
-        {/* The line art: the grid's top half, a small square where its lines meet the edge, the mark */}
-        <div aria-hidden="true" className={`max-md:hidden relative my-[9px] mr-[9px] border-l ${LINE}`}>
-          <div className={`absolute inset-x-0 top-0 h-1/2 border-b ${LINE} ${GRID}`} />
-          <span className="absolute -left-[3px] top-1/2 -mt-[3px] w-[6px] h-[6px] bg-ds-on-accent/70" />
-          {/* Inside the inner border, sitting on its bottom edge as mindcloud's logo does */}
-          <div className="absolute inset-0 overflow-hidden rounded-r-[7px]">
-            <LogoMarkOutline className="mark-breathe absolute right-[7%] bottom-[2%] h-[74%] w-auto text-ds-on-accent" />
-          </div>
+        <div className="relative flex flex-col items-center text-center px-[24px] py-[88px] md:py-[128px]">
+          <h2 data-reveal="lines" aria-label="There's a pattern in everything. Create yours." className="w-full font-ds-display text-[30px] md:text-[40px] leading-[1.1] tracking-[-1px] font-normal text-ds-on-accent text-balance">
+            <Lines text="There's a pattern in everything. Create yours." />
+          </h2>
+          <p data-reveal="up" className="mt-[8px] max-w-[560px] text-[18px] leading-[26px] text-ds-on-accent/85 text-pretty">
+            Explore shapes, experiment with movement and turn your ideas into visuals worth sharing. Your next creation starts with a few simple clicks.
+          </p>
+          <Magnetic className="mt-[32px]">
+            <Button
+              size="lg"
+              data-reveal="up"
+              className={cn(PRESS, "h-[44px] px-[22px] text-ds-heading bg-ds-on-accent hover:bg-ds-on-accent/90 text-ds-popover")}
+              onClick={() => { window.location.href = NEW_PROJECT_URL; }}
+            >
+              Start creating
+            </Button>
+          </Magnetic>
         </div>
       </div>
     </section>

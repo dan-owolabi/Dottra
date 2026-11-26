@@ -36,10 +36,12 @@ const FITS: Record<'contain' | 'cover', FrameFit> = {
  * takes its time, a slider's coarse steps blend into each other, and a smooth drag, which
  * changes every frame, draws straight.
  */
-export function LivePattern({ state, fit = 'cover', playing = true, density = 1, dissolve = false, className }: {
+export function LivePattern({ state, fit = 'cover', playing = true, density = 1, dissolve = false, transparent = false, className }: {
   state: EditorState;
   fit?: 'contain' | 'cover';
   playing?: boolean;
+  /** Draw the marks alone, without the design's background, over whatever is behind (a photo) */
+  transparent?: boolean;
   /** Extra pixels per CSS pixel, for a canvas shown larger than its layout size (a zoomed parent) */
   density?: number;
   /** Fade a changed design in over the last one, rather than cut to it */
@@ -166,13 +168,13 @@ export function LivePattern({ state, fit = 'cover', playing = true, density = 1,
 
   useEffect(() => {
     try {
-      live.current.cfg = buildAnimatedConfigFrom(state, 'solid');
+      live.current.cfg = buildAnimatedConfigFrom(state, transparent ? 'transparent' : 'solid');
     } catch {
       live.current.cfg = null;
     }
     live.current.fit = FITS[fit];
     live.current.refresh(dissolve);
-  }, [state, fit, dissolve]);
+  }, [state, fit, dissolve, transparent]);
 
   useEffect(() => {
     live.current.playing = playing;

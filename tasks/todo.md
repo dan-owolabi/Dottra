@@ -5246,3 +5246,358 @@ Asked for: a quick write-up of the seven sections (hero, use cases, how to use, 
 - [x] Write-up in `tasks/landing-sections.md`
 - [ ] Danny's content for each section
 - [ ] Rebuild the sections (plan first, once the content is in)
+
+### Landing page sections: rebuilt with Danny's content (15 Nov 2026)
+Asked for: the seven sections rebuilt with the "Dottra landing page content" document, word for word. Answers to the gaps: free for now; patterns are yours commercially; thirteen marks; no Legal column. Two layout references added mid-build: miter.com's product section (used for How it works) and a three-card picture-and-caption image (used for Use cases). Queued after the sections: the live editor on a soft grainy backdrop, like the window image Danny sent.
+- [x] Look builders in `previewState.ts` (the hero's approved colours, exported from `editorDemo.ts`), with tests
+- [x] Use cases (`UseCases.tsx`, `#use-cases`): four picture-and-caption cards, a live pattern with a small mock of the setting floating on it
+- [x] How it works (`HowItWorks.tsx`, `#how`): rebuilt as miter.com's Products section as it is, on dark (see below)
+- [x] Features (`Features.tsx`, `#features`): one bento, "Ship it as code" large, eight small tiles; `Bento.tsx` and `ShipAsCode.tsx` deleted
+- [x] FAQs as an accordion, eight questions
+- [x] Closing card: new copy, one button, a faint pattern
+- [x] Footer: Product and Account columns, no Legal, the wordmark in dots; `/projects?signup` opens sign-up
+- [x] Hero nav: Use cases, How it works, Features, FAQ
+- [x] Queued: grainy backdrop behind the live editor. Built (an SVG noise filter, `EditorBackdrop.tsx`), then removed on Danny's word ("remove the background image")
+- [x] The editor's title bar: Safari on macOS Tahoe, dark in both themes (traffic lights, sidebar and back/forward capsules, the address field centred, share/new tab/tabs); the window runs edge to edge under it, no bezel
+- [x] How it works, Miter's section as it is (Danny: "recreate the way it is, just change the color and type"): 52px heading in the 1200px frame; a sticky bar of four tabs (icon and title, 60px tabs, 6px inset) that lets go when the panels end; 40px ruled spacer; dotted band; four panels (label row over a dashed rule, 44px title and 18px line in a 421px column, sub-tabs at the bottom; the pattern at 600 × 638 with the editor's control on it); a strip under each (here "Next step" and the next step's title); hatched bands; a closing row (the section's line at 32px and "Start creating" beside a pattern); dashed and hatched rules out to the window edges
+- [x] Sub-tabs step through on their own while their panel is in view (6s each), a ring filling clockwise before the chosen one and sliding to the next (two half rings turned by transform); still, full rings under reduced motion
+- [x] Dark sections: How it works, then FAQs, the closing card and the footer as one dark block (a nested `v2-root` with `data-theme="dark"`); Use cases, Features and the hero follow the page theme
+- [x] Verify in the browser (1280×800 and 375, light and dark)
+
+Review:
+- Checked in Chrome at 1512 × 762 (visible tab): How it works beside miter.com at the same width (frame, heading, tab bar, panel and strip sizes match); the sticky bar follows the scroll, including jumps of a page or more; clicking a tab, a sub-tab (Spiral: the sub-tab, the card's control and the pattern all change) and "Next step" (lands at 74px, under the bar); the ring fills and moves on (Dot → Dash → Cross); FAQs and footer on dark.
+- Checked in the built-in browser: the dark title bar at 1280 × 800; How it works, FAQs and the closing card at 375 wide (panels stack, no sideways scroll; the five export sub-tabs scroll sideways inside their row, as Miter's do on phones).
+- Checks: tsc 91 errors (the baseline, none in the landing), eslint clean, vitest 191 passed, `npx vite build` passes.
+- Choices to confirm with Danny: no "PRODUCTS"-style label over the heading (his earlier "no eyebrows"); the section's subheading moved to Miter's closing row, beside "Start creating"; Miter's strip holds "Next step" (no customer stories to link); Miter's speckled band drawn as a dot grid.
+- Not verified: reduced motion (can't be emulated here; the CSS and JS guards exist); the built-in browser pane was hidden for part of the session, so its screenshots there were stale and Chrome was used instead.
+
+## Deploy: the hero demo and the sections write-up (15 Nov 2026)
+
+- [x] Committed as 3f630bb on `accounts-and-projects` (not pushed)
+- [x] Built with `npx vite build`, deployed with `npx wrangler deploy`: version 2e4b65e1-cd87-4427-aa6f-c3093af888ad
+- [x] Live check on dottra.app at 1512 wide: serves the new bundle, the hero opens on hex contours, the cursor builds the gradient tiles next, no console errors, `/api/auth/get-session` answers 200
+- [x] The sections write-up sent as `tasks/landing-sections.pdf` (untracked; made from `tasks/landing-sections.md`)
+
+Not checked live: dark theme, a phone, reduced motion, Firefox.
+
+## Landing page: kerning, smaller headings and the fuller copy (15 Nov 2026)
+
+- [x] Kerning: every heading in the display face (Sora) at -1px letter-spacing
+- [x] Headings smaller: hero 56 → 48px, section headings 52 → 40px (30 on phones), How it works step titles 44 → 32px (28 on phones)
+- [x] Sora for headings only; card titles, FAQ questions, the "Step 0N" labels, subheadings and body in Geist (the dashboard's face)
+- [x] Danny's "Dottra — Landing page content" copy, word for word except where he answered otherwise:
+  - Use cases: new heading and subheading, six cards (two new: Brand & Visual Identity, a business card over a diamond pattern on black; Creative Exploration, a panel of choices over a corner-pair flow on white), three columns on desktop
+  - How it works: new heading, the subheading under it, new step lines, step 4 "Export your creation"; the closing row keeps the button beside its pattern
+  - Features: new heading, subheading and nine lines; tiles renamed "Multiple export formats" and "Shareable creations"
+  - FAQs: new heading and subheading, ten questions
+  - Closing card: "There's a pattern in everything. Create yours." and its line
+  - Footer: the new description; Resources and Legal columns, their links marked Soon, not clickable
+- [x] Danny's answers (15 Nov 2026): "thirteen" marks, not "eight" (the picker has 13); commercial use stays "Yes. The patterns you make are yours…"; pricing stays "free while it's in early access"; Resources and Legal shown as Soon
+
+Review:
+- Checked in Chrome at 1512 × 706: every section read against the document; computed styles show Sora only on the hero, the section headings and the step titles, all at -1px; the first FAQ row opens; the footer's four columns sit on one row beside the description.
+- Checked in the built-in browser at 375: six use cases and ten FAQs, all headings 30px, no sideways scroll; the footer's Soon tags wrap under their link instead of running off the edge.
+- Checks: tsc 91 (baseline), eslint clean, vitest 191 passed, build passes.
+- Choices to confirm: the How it works subheading now sits under the heading (as every other section's does), so Miter's closing row holds only the button; the "01." numbers in the document aren't shown on the cards.
+
+## Landing page: How it works slides sideways (15 Nov 2026)
+
+Danny: "instead of the how it works section to list it all vertically, let's have it horizontally". He picked "Slide sideways on scroll" from three layouts, and "Don't ship yet".
+
+- [x] From lg (1024px) up, the steps sit in one row. A frame holds still in the window: the tab bar, a dotted band, the track and another dotted band. It is centred, and its track is at most 638px tall. As the page scrolls, the track slides the steps past, 80vh of scroll per step.
+- [x] Each step holds still for half the scroll between two steps, then eases across in the other half. The tab bar follows the step in view.
+- [x] Clicking a tab scrolls the page to where that step holds still.
+- [x] Tabbing into a step that has slid away brings it back. The track is clipped, not scrolled, so focus can't push it out of line.
+- [x] Miter's hatched band now stands upright between steps; it shows as they slide.
+- [x] Below lg the steps are a row to swipe. They snap into place, and each is 88% wide, so the next one peeks at the edge.
+- [x] On phones the sub-tab names are 20px apart (28 on desktop), so every row fits a 300px panel.
+- [x] Reduced motion: no slide. The next step takes the frame half way between.
+- [x] Left out: each step's "Next step ↓" strip. Scrolling now moves you on, so the strip has no job left.
+
+Review:
+- Checked in Chrome at 1512 × 762:
+  - The frame holds at 26px from the top. The track moves 1262px per step, landing exactly on each.
+  - A screenshot mid-slide shows the hatched column between two steps.
+  - The tab bar marks the step in view.
+  - Clicking "Set the motion" scrolls to step 3.
+  - Focusing a step 1 control from step 3 brings step 1 back.
+  - The closing row follows on with no gap when the frame lets go.
+  - No console errors.
+- Checked in the built-in browser at 375:
+  - No sideways page scroll.
+  - Panels are 300px. Swiping the row to step 3 lands on it.
+  - Every sub-tab row fits.
+- Checks: tsc 91 (baseline), eslint clean, vitest 191 passed, build passes.
+- Not verified:
+  - Reduced motion (can't be emulated here).
+  - Tablet widths between 768 and 1023 (same swipe row as phones).
+  - Trackpad smoothness on a real scroll, beyond the stepped checks.
+
+## Landing page: motion everywhere, without a library (15 Nov 2026)
+
+Danny: "this website needs animation, interactions, scrolling, texts, everything. check gsap for effects. i need it to be very very smooth". His answers:
+- No library, using GSAP as the reference (CLAUDE.md's rAF-only rule stays).
+- Smoothed scrolling on desktop.
+- Heading lines rise from a mask.
+
+- [x] `motion/ticker.ts`: one rAF loop for every scroll-linked effect. The smoother runs first, so effects read the scroll in the same frame. The loop sleeps when idle.
+- [x] `motion/smoothScroll.ts`: Lenis-style damping of the real window scroll (sticky, observers and scroll timelines keep working).
+  - Left native: touch, zoom, sideways wheels, nested scrollers and reduced motion.
+  - Keys, presses and the scrollbar take over at once.
+  - `scrollToY` glides on the house movement curve, 600–1200ms. The nav and footer links, "See how it works" and the How it works tabs use it.
+- [x] `motion/Lines.tsx` + `split.ts`: a heading's lines, measured from an unseen copy at the same width and measured again when the width changes. Each line rises from its own mask, 80ms apart. The heading keeps its full text as its accessible name.
+- [x] `motion/reveal.ts`: one IntersectionObserver, and each element plays once.
+  - Elements arriving together play as a wave, 80ms apart (40ms for the FAQ rows).
+  - Content is hidden only once JS sets `motion-on`.
+- [x] `motion/Magnetic.tsx`, `tilt.ts`, `pointer.ts`: magnetic buttons (up to 6px) and tiles that lean (up to 3°). Both ease on the ticker, for fine pointers only.
+- [x] Hero:
+  - Plays in on load: header, then the two headline lines, the line, the buttons, the editor.
+  - Scrubbed: the words drift up and fade over the first 480px, and the sky falls behind at 0.9.
+  - The main button is magnetic.
+- [x] Use cases:
+  - The heading rises, and the cards come in as a wave.
+  - Scrubbed: each pattern settles from 108%, and each mock drifts against it.
+  - Hover: the pattern scales to 1.04 and the mock lifts 6px.
+- [x] How it works:
+  - The heading rises.
+  - One highlight slides under the tabs with the track.
+  - Each panel's text trails and its pattern drifts, for depth.
+  - The scroll handler is now on the ticker.
+  - "Start creating" is magnetic.
+- [x] Features:
+  - Tiles rise row by row and lean toward the pointer.
+  - The code types in, and the thirteen marks pop in.
+  - The patterns get the scrubbed settle.
+- [x] FAQ: rows come in 40ms apart, and the plus icon turns on the house curve.
+- [x] Closing card: it grows from 0.92 as it rises into view (scrubbed), the lines rise, and the button is magnetic.
+- [x] Footer: the description and columns come in as a wave.
+- [x] Landing buttons give a little when pressed (scale 0.98, 120ms). Hover colours now change at once (the house rule).
+- [x] Tests: wheel units, frame-rate-independent damping, the glide curve and length, grouping words into lines, and wave delays (9 new).
+
+Review:
+- Smoothness, in Chrome at 1512 × 706 on a 120Hz display:
+  - 30 synthetic wheel turns over 1.8s, then the ease to a stop: 365 frames.
+  - Median frame 8.3ms, p95 9.2ms, max 9.3ms. None over 20ms, and no long tasks.
+  - The scroll travelled 3000px, at most 18px a frame, and never stepped backwards.
+- Seen in Chrome:
+  - The hero's entrance.
+  - The use-case heading's second line mid-rise, and the cards mid-wave.
+  - How it works half way between steps 2 and 3: the highlight sits half way between their tabs, and step 3's text trails its panel.
+  - The features' code typing in and marks popping in after their tile.
+  - A tile leaning about 1° by 2° under the pointer.
+  - The closing button drifting 6px toward the pointer and settling back.
+  - The nav's FAQ link gliding to the FAQ (landing 24px from the top, the hash updated). Page Down still scrolls natively afterwards.
+  - No console errors.
+- In the built-in browser:
+  - At 375: no sideways scroll, every heading line fits, reveals play, and nothing magnetic or tilting (not a fine pointer).
+  - At 1024: the headings split again for the new width.
+- Checks: tsc 91 (baseline), eslint clean, vitest 200 passed, build passes.
+- Not verified:
+  - Reduced motion (can't be emulated here; the CSS and JS paths exist).
+  - Firefox (no scroll timelines there, so the scrubbed decoration sits still by design).
+  - A real wheel and trackpad by hand.
+  - Safari.
+
+## Landing page: How it works tidy-up (16 Nov 2026)
+- [x] Remove the two dotted bands above and below the steps (`Dots` deleted)
+- [x] Re-centre the pinned frame without them: top `calc(50svh-368px)`, track cap `calc(100svh-148px)`; a hairline closes the frame's bottom edge
+- [x] Each step gets its own mark in its icon: dot, diamond, cross, triangle (the editor's own mark icons)
+- [x] A "Start creating" button under each step's line, to /new, magnetic with press feedback
+
+### Review
+- Chrome at 1512 × 762: the pin sits 26px from the top and 24px from the bottom, as before; no dotted band left; the four marks show in the tab bar and the step rows; all four buttons go to /new (navigation intercepted, so no project made); step 4 checked at the end of the slide.
+- Phone at 375: the button sits under the line, nothing overflows.
+- tsc 91 (baseline), eslint clean, vitest 200 passed.
+
+## Landing page: smoother sideways slide, bottom band removed (16 Nov 2026)
+- [x] Holds cut from 25% to 10% of each step's scroll; runway from 80vh to 100vh a step (300vh)
+- [x] The track follows the scroll with its own easing (`FOLLOW = 10`, like GSAP's `scrub`), so wheel notches no longer jolt it
+- [x] The hatched band at the bottom of How it works removed (`Hatch` and `BLEED` deleted, they had no other use)
+
+### Review
+- Chrome at 1512 × 762, 120Hz, same synthetic input before and after:
+  - mouse wheel (100px notches, 12 a second): biggest move in one frame 61 → 27px, biggest jump in speed between frames 25–43 → 4.9px
+  - trackpad flick: biggest move 52 → 23px, biggest jump in speed 8.8 → 1.5px
+  - a scrollbar-style jump of 381px now eases the track over ~0.3s instead of moving it in one frame
+- No dropped frames on a second pass. The first pass after a load misses a handful of 120Hz frames (17ms, once 25ms), as before.
+- Not this change: at rest at the top of the page the hero misses 3–12% of frames (up to 25ms); lower down, none.
+- tsc 91 (baseline), eslint clean, vitest 200 passed.
+
+## Landing page: How it works, fewer frames (16 Nov 2026)
+- [x] The closing row (the button beside the grey-to-orange pattern) removed; each step has its own "Start creating" now. `CLOSING_COLOURS`, the `closing` pattern, `DASH_Y` and the `PALETTE` import went with it
+- [x] The hatched columns between the steps removed (`HatchColumn`, `HATCHING`); the panels now sit edge to edge, 1198px apart at 1512
+- [x] Step descriptions 18px → 16px (24px lines) and regular → light (300)
+
+### Review
+- Chrome at 1512: the section ends at the steps' frame; the slide still lands exactly on each step (track at −1198px on step 2); descriptions measure 16px, weight 300; no console errors.
+- Phone at 375: panels 300px apart with no gap, no sideways overflow.
+- tsc 91 (baseline), eslint clean, vitest 200 passed.
+
+## Landing page: tighter heading gaps, no step label (16 Nov 2026)
+- [x] Heading to subheading 16px → 8px everywhere (hero, every section header, How it works, the closing card); step title to description 16/24px → 8/12px
+- [x] The "Step 01" label row (mark, label, dashed rule) removed from each step; the marks stay in the tab bar (`StepIcon` now one size; `num` and `DASH_X` deleted)
+
+### Review
+- Chrome at 1512 and the built-in browser at 375: the gaps read tight and even; no "Step 0x" text left; no sideways overflow at 375.
+- tsc 91 (baseline), eslint clean, vitest 200 passed.
+
+## Landing page: glass editor cards (16 Nov 2026)
+- [x] The editor card on each step is frosted glass in the editor's light theme: white/40 over a 20px blur (saturate 1.6), a white/50 edge, a soft shadow; the controls inside use translucent tracks, a white selected segment and near-black text (the card overrides the ds tokens, so `SegmentedControl` is untouched). Solid white/95 under prefers-reduced-transparency
+- [x] Positioning: centred at the bottom of the pattern, 340px wide at most; 16px clear on phones, 24px from the bottom from sm, 40px from lg. Padding 12px, radius 20px (8px controls + 12px)
+
+### Review
+- Tried a dark glass on the same steps too: muddy over the orange and the blue, so the light one stays.
+- Chrome at 1512: card centred (130px each side, 40px up, 340px wide); the slide drops no frames in two passes; at rest, turning the blur off made no difference to dropped frames (19/334 without, 8/347 and 5/354 with).
+- Built-in browser at 700 (centred, 340 wide) and 375 (268 wide, 16px all round); no sideways overflow.
+- Not checked: Safari (uses -webkit-backdrop-filter, which Tailwind adds) and reduced transparency, which can't be emulated here.
+- tsc 91 (baseline), eslint clean, vitest 200 passed.
+
+## Landing page: How it works as wonder.design's grid (16 Nov 2026)
+Asked for: wonder.design's "From live product to editable design" section, for How it works, with the screenshots done the same way (cropped, faded); plus a second reference of one card in focus among faint ones, fading out.
+- [x] The pinned sideways slide, its tab bar, sub-tabs and glass cards are gone. The heading sits in its own row, then the four steps in a grid of hairlines: a third and two thirds, then two thirds and a third (one column below md). Cells are 448px tall at least, 40px padding, the picture pinned to the top and the caption at the foot: the title bright with a full stop, the line after it at 50%
+- [x] Each picture is a piece of the real editor laid out at full size and scaled into the cell (wonder lays its windows out at 1200px and scales them to 0.56), faded with wonder's own masks:
+  - Pick your marks: the thirteen marks as cards among empty ghost cards in a frame (the second reference), the picked one bright, the field gliding to keep it in the middle; the frame runs off the left and fades
+  - Shape your field: the editor window (top bar, canvas, the real Field controls), fading over its last quarter
+  - Set the motion: the editor window with the real Motion controls, eased out in steps, the real canvas toolbar floating sharp over the fade
+  - Export your creation: the top bar's Export with the real export panel under it, running off the left edge
+- [x] A pointer in each cell (wonder's) glides to a control and clicks it every few seconds while half the cell is in view: marks, field type and mode, motion type, export format. They click the real controls, so the store and both canvases change; Wave noise and Glow are never picked. What they change (mark, field, motion) is put back when the section leaves the window, so the hero's demo picks up where it was. Off with reduced motion
+- [x] `EditorTopBar` and `StoreCanvas` exported from LiveEditor.tsx so both sections draw the same top bar; the old step state (`stepState`, `STEP_COLOURS`, `GRAPH_*`), its test and the sub-tab ring CSS removed
+
+### Review
+- Chrome at 1512: all four cells drawn and the pointers cycling; leaving the section put the mark back (it was Dot, came back Hexagon); no console errors.
+- Built-in browser at 700 and 375: one column, no sideways overflow; the canvas toolbar drops to 0.75 on phones.
+- Frame rate (Chrome, 120Hz, warmed up): 10s on each row of the grid, 1 and 2 frames over 20ms of about 1,150; a click costs under 10ms. The one long pause (~270ms, no script in it) shows up on the hero and Features too.
+- The export panel brings no encoder in: the encoder is still its own chunk.
+- The four "Start creating" buttons went with the old panels (wonder's cells have none).
+- Not checked: Safari (mask-image and mask-composite are unprefixed there from 15.4) and reduced motion, which can't be emulated here.
+- tsc 91 (baseline), eslint clean, vitest 199 passed (the old step-state test removed).
+
+## Landing page: Social Media & Campaigns made real (18 Nov 2026)
+- [x] Four reference campaigns rebuilt as layouts with our own copy (`SocialCampaigns.tsx`): a studio's six posts on a black board, three posters, a talk's title slide, a poster in a collage
+- [x] Every picture in them (illustrations, photographs, type art) is a plain Dottra pattern in the campaign's colours: a mark, a field, a motion and a ramp, no drawn shapes (Danny: "it doesn't have to be the same")
+- [x] The card plays them in turn (Danny's choice): the next fades in over the one showing every 4.5s, only while the card is in view and the tab is visible; patterns move only in the designs on screen; reduced motion keeps the first
+- [x] Laid out on a square stage in cqw, so the proportions hold at any size; the card is square at every width so nothing is cropped
+- [x] `Look` takes `rows`/`cols` for grids that aren't square
+
+### Review
+- Checked each design in Chrome at 1512 and the built-in browser at 574 (one column): layouts, type and patterns as intended, nothing under the slide's title or label, no sideways overflow
+- The cycle advances 0 → 1 → 2 on its own; 1,141 frames over 9.5s with none over 20ms (worst 9ms)
+- Console clean on a fresh load (the dependency-size warnings seen earlier came from hot reloads while LivePattern was being edited; LivePattern is back as committed)
+- tsc 91 (baseline), eslint clean, vitest 199
+- Not checked: Safari, reduced motion
+
+## Landing page: Use cases as tabs and cards (18 Nov 2026)
+- [x] The section takes the layout Danny sent: the heading, then the six use cases as a vertical tab list on the left (the open one's line under its name, hairlines between) and the open case's cards on the right, three across from 1280px, two from 640px, the list over the cards below 1024px
+- [x] Use cases are the tabs (Danny's choice). Social Media & Campaigns opens first, with four cards: posts, posters, a talk slide, and the collage poster. Each is a design floating on a quiet card with Dottra patterns cut into its corners, where the reference has plaster textures
+- [x] The other five cases keep their pattern-and-mock picture as one card, with a short title and line of ours, until they're made real
+- [x] The rotating Social card is gone; its designs are split into standalone posts, posters and a 16:9 slide, each sized in its own width (cqw)
+- [x] Tabs: a roving tab stop, with the arrow keys, Home and End; a new tab's cards fade in (opacity only)
+
+### Review
+- Chrome at 1512: all four Social cards draw, 18 live patterns, 961 frames in 8s with none over 20ms (worst 9ms), console clean
+- Built-in browser at 1440 and 375: the layout and stacking are right, no sideways overflow; clicking and arrow keys switch tabs, and aria-selected and the panel's label follow
+- tsc 91 (baseline), eslint clean, vitest 199
+- Not checked: Safari, reduced motion
+
+## Landing page: Use cases in two columns, the display a carousel (18 Nov 2026)
+- [x] Two columns (Danny): a narrow one for the six use cases (tabs), a wide one for the open case's display
+- [x] The display is a carousel, one design to a slide: the 2×2 posts and the pair of posters are spread out, so Social Media & Campaigns runs eight slides (four posts, two posters, the talk slide, the collage poster), each floating on a quiet ground with Dottra patterns in its corners; the slides are 5:4
+- [x] Native scroll-snap: swipe and trackpad move it with the platform's momentum, and the page's smoothed wheel scrolling leaves it be. Round arrows step one slide (disabled at the ends), with a counter; the caption under the display follows the slide. Single-slide cases show no controls
+- [x] Carousel semantics: region with roledescription carousel, each slide a group labelled "n of N: title"; the track takes focus for the arrow keys
+
+### Review
+- Chrome at 1512: all eight slides checked through the arrows, the counter, caption and disabled Next at 8/8 right; 721 frames in 6s with none over 20ms (worst 9ms)
+- Built-in browser at 375: the list stacks over the display, a swipe to the last slide updates the counter and caption, no sideways overflow
+- The console errors seen in Chrome were hot reloads mid-edit (an export renamed between two files), gone after a reload
+- tsc 91 (baseline), eslint clean, vitest 199
+- Not checked: Safari, reduced motion, a real touch swipe
+
+## Landing page: Use cases trimmed (18 Nov 2026)
+- [x] The posts are Instagram's portrait size, 1080 × 1350 (4:5); their pattern grids are 16 × 20 to match
+- [x] Every Social slide sits on a plain ground (the theme's control-strong grey); the corner patterns are gone
+- [x] No caption under the display; the count and arrows stay, right-aligned (without them a mouse can't move the carousel)
+- [x] Brand & Visual Identity and Creative Exploration removed, with their mocks and patterns: four use cases remain
+
+### Review
+- Built-in browser at 1440: four tabs, the post at 4:5 (measured 0.8), plain grey ground, no caption, the count and arrows stepping to the poster (5/8) and the talk slide (7/8)
+- tsc 91 (baseline), eslint clean, vitest 199
+
+## Landing page: Use cases copy, portrait display, autoplay (18 Nov 2026)
+- [x] The designs' copy is from other industries, not design (Danny): a coffee roaster's posts (#haldencoffee), a payments company's posters, an energy summit's title slide, a travel company's poster with a train timetable where the code was. The brands are made up
+- [x] The display is portrait, 5:6, and a container: a post inset 10cqw is exactly 4:5 with the same margin on every side; posters fill the same height, the talk slide the same width, the collage covers
+- [x] Two columns: the tabs at 280px, the display at up to 560px, set to the right
+- [x] The carousel plays by itself every 1.8s (Danny: "make the autoplay fast"; was 3.5s) and loops forward (a copy of the first slide after the last, jumped back to once the scroll settles); it plays only in view with the tab visible, holds on hover or keyboard focus, and doesn't play under reduced motion. No arrows; a count stays under it
+
+### Review
+- Built-in browser at 1440: display 560 × 672, the post 4:5 with 56px on all four sides; autoplay stepped 3 → 4 → 5 → 6; from slide 8 it moved on and settled back at 1 / 8 with scrollLeft 0
+- At 375: 34px on all sides, autoplay running, no sideways overflow
+- tsc 91 (baseline), eslint clean, vitest 199
+- Not checked: Safari, reduced motion, a real touch swipe
+
+## Landing page: Use cases display as a marquee (18 Nov 2026)
+- [x] "Fast, smooth, no stopping" (Danny): the display is a marquee now, not a snapping carousel. The row of slides is there twice and slides left one row's width a loop at one even speed, 1.6s a slide (12.8s for eight), as a CSS animation on transform, so it runs on the compositor. Paused offscreen and in a hidden tab; still under reduced motion
+- [x] The count is gone
+- [x] The travel poster is out of its collage, alone on the plain ground at the posters' height; the collage's cut-outs and paper are removed
+
+### Review
+- Built-in browser at 1440: the row moves about 2.9px a frame at 120Hz (560px every 1.6s), 360 frames in 3s with none over 20ms; the window shows the work passing through, no count; slide 8 is the travel poster on grey
+- tsc 91 (baseline), eslint clean, vitest 199
+- Not checked: Safari, reduced motion
+
+## Landing page: Every reference design, more colour, all portrait (18 Nov 2026)
+- [x] The designs that were missing are in: the open day post (its photograph now light-blue strokes, details on a navy band), the type-only post, and the third poster (the grey grid lit yellow). Eleven slides: six posts, three posters, the summit's title card and the travel poster
+- [x] Less orange (Danny: "orange is too much"): each post has its own pair from the page's palette, deep green with lime, lilac with plum, cobalt with blue to mint, magenta with lavender to white, ice with light blues; only the type-only post stays orange
+- [x] The summit's title slide is portrait now (Danny), at the posts' 1080 × 1350 with the same even margin, its arcs re-cut for the taller frame
+- [x] The marquee's loop is 17.6s for eleven slides (1.6s a slide)
+
+### Review
+- Built-in browser at 574 (one column): each slide paused in turn and checked: every post's colours and type, the open day's line legible over the lighter strokes, the lit poster, the portrait title card with its arcs clear of the title and the summit's name
+- tsc 91 (baseline), eslint clean, vitest 199
+
+## Landing page: Banking poster and arrow marks (18 Nov 2026)
+- [x] The banking poster has more content, laid out as the open day post (Danny): the bank's name (Fernbank, made up) and "Business" over the picture, the crosses starting below them, the headline under the picture, and a dark band at the foot with Monthly fee £0, Payouts Same day, Card reader Free, and "Open an account in ten minutes →"
+- [x] No arrow marks: arrow isn't in the editor's picker of thirteen marks (MARK_OPTIONS), so the hiring post's arrows are dashes and the Motion Graphics tab's pattern uses tapers
+- Checked in the built-in browser (paused on each changed slide, and the Motion Graphics tab); tsc 91, eslint clean, vitest 199
+- [x] The yellow poster is a real poster now (Danny: "not a poster or social media design or anything"): Fernbank's payments poster, the pair to its business one. Name and "Payments" at the top, "Paid in seconds, not days." filling the top, squares sweeping in from the left as its picture, and Settles in 3 seconds, Fee 0.9% a tap, Works with Every card in a row at the foot. Checked paused in the built-in browser; tsc 91, eslint clean, vitest 199
+- [x] The lit grid poster is removed (Danny); ten slides now, a 16s loop. Checked in the built-in browser; tsc 91, eslint clean
+- [x] Fernbank's business poster is black and white, mostly black (Danny): white type and white crosses fading to grey on black, the details band white with black type
+- [x] The travel poster is deep sea teal (Danny: another colour): white type, the halftone sphere teal to sea glass to pale sand, a white "Plan a trip" button with teal type
+- [x] The cupping night post is calm at the top (Danny): its diamonds grow from low down (origin 0.66, 0.72, sizes from 0), so under the headline and date they're tiny and close to the cobalt. All three checked paused in the built-in browser; vitest 199, tsc 91, eslint clean
+- [x] The marquee is slower (Danny): 2.6s a slide, a 26s loop for ten (was 1.6s). Measured in the built-in browser: 2.6s per slide
+- [x] The type-only post has a pattern and isn't orange (Danny): violet, white type, and under the copy a clean halftone, dots in even rows growing toward the foot, lavender to white (stems were blobby, then corners, then this, Danny: "make this cleaner")
+- [x] The travel poster is deep plum (Danny didn't like the teal): white type, the sphere purple to lavender to white, a white button with plum type. Both checked paused in the built-in browser; vitest 199, tsc 91, eslint clean
+- [x] The plum poster is an event now (Danny): the Kestrel Quartet's open-air concert, "Strings under the stars", a line on the evening, Date 21 June, Doors 19:30, Tickets From £18; its pattern is the venue, an amphitheatre's tiers of seats curving up from the stage at the foot, larger toward the stage, rippling out from it
+- [x] The display's ground is near black (#141414) with a faint, still dot pattern behind the moving row (Danny: dark, the pattern very faint), so there are no seams between slides; the designs have a white hairline at 10% so the black one still reads
+- [x] Hero: the "Open the editor →" button under the editor is gone; the editor is in the dark theme whatever the page's; on phones its frame runs 10px into the margins and is 4:3, the pattern covering it (StoreCanvas takes `fit`)
+- Checked in the built-in browser at 574 and 1440; vitest 199, tsc 91, eslint clean
+- [x] The display's ground pattern is tiny (Danny): a 50 × 60 grid of dots at 12–40% of a cell, still faint and still. Checked at 1440
+- [x] No stroke around the designs (Danny): the hairline is gone, only the shadow stays
+- [x] The hero sky's dots are light orange (Danny), not the page's white: the backdrop's three colours set to #FFB78F / #FFC9AA in Sky.tsx (only the hero uses it). Checked at 1440
+- [x] The hero sky's dots are lighter still (Danny): #FFD6BF / #FFE6D8
+- [x] Stock photos in four designs (Danny approved the download): public/landing/photos/ barista, roasting, violins, bakery (Unsplash License, 1080px, 932 KB in all, credits in SocialCampaigns.tsx). The hiring and roasting posts put the photo beside a strip of their pattern, the Fernbank business poster shares its picture band between the bakery and the crosses, and the concert poster has the violins beside its headline. Images sized by width and height (an img given only insets keeps its own ratio and overflowed), loaded up front at low priority so none pops in mid-marquee. Checked paused on each in the built-in browser, all 8 images loaded, console clean; vitest 199, tsc 91, eslint clean
+- [x] The photos are the main picture now (Danny: "they need to be a major part of the poster", "researchy"). From the realmscraft reference's photo posts (photo full bleed in the brand colour, type over it, an info band) and print's halftone-to-flat: each photo is a duotone in its design's own two colours (greyed, screened over the dark, multiplied by the light), filling the design or most of it, and a Dottra pattern drawn over its edge dissolves it into the flat colour (LivePattern's `transparent` is back for this):
+  - Hiring post: the barista full bleed in plum and lilac, headline over a plum scrim, lilac dots growing to solid at the foot
+  - Roasting post: the green headline block over the drum in green and lime, the block breaking into diamonds down into the photo
+  - Fernbank business poster: the shop across the top 64% in black and white, its name over it, the photo pixelating into black; the headline set on two lines above the white band; the crosses are gone
+  - Concert poster: the stage across the top 54% in plum and lavender, the headline over it, dissolving into plum dots; the amphitheatre is smaller at the foot
+  Checked paused on each at 574 in the built-in browser, all 8 images loaded; vitest 199, tsc 91, eslint clean
+- [x] Dark use cases tried and reverted (Danny): back to the page's own theme, with the section's 120/160px top margin and How it works' top margin as before
+- [x] The display is wider (Danny): it fills the right column (280px tabs, the display 1fr), landscape 6:5 from 1024px so a poster and part of the next show at once (744 × 620 at 1440, slides 517 × 620, sized from the display's height in cqh, the display a size container); portrait 5:6 and at most 560px below 1024px, one at a time; a single-picture case fills it; the ground pattern covers. Checked at 1440 and 574; vitest 199, tsc 91, eslint clean
+- [x] The page's two vertical lines run down every section below the hero (Danny): a Rails layer (How it works' FRAME geometry, 1280px inset 16/24/40) under the light sections from the hero's foot and under the dark FAQ-to-footer part, each in its theme's hairline; How it works covers them with its own at the same x (120 / 1320 at 1440). The space before the dark part moved inside the light wrapper so the lines don't break. From 768px only. Checked at 1440; vitest 199, tsc 91, eslint clean
+- [x] The hero editor's artwork fills the workspace up to the sidebar (Danny: wider), the pattern covering it (StoreCanvas fit cover), no longer a 716px square with dark either side. Checked at 1440: 696 frames in 6s, one at 25ms, as before
+
+## Landing page: Web & Digital Experiences made real (18 Nov 2026, in progress)
+- [x] Research: One Page Love's dot-grid collection (onepagelove.com/tag/dot-grid): Builders Table (event page, dark hero, pattern panels, stats), The Content Architecture (type spiral, dark and cream halves), MA Studio Speculative Software (big blue type over a photo), Modulify (full-bleed photo hero, dot grid below), Paper and Kevin (product pages)
+- [x] Danny sent his own seven references instead (heroes, a footer, a split pattern tool) and asked for heroes, footer, sign-up/sign-in and other web experiences
+- [x] The hero editor is wider, 24px from the window up to 1200px, lined up with the page's vertical lines (1392px was too wide)
+- [x] Eight web pages in browser windows (WebExperiences.tsx), made-up businesses outside design, graphics in picker marks only:
+  - Harbourline freight hero: serif headline, mono nav, a port skyline of periwinkle L-dashes (windows left out)
+  - Claimwise insurance hero: dark nav pill, big serif headline, two rows of vertical L-dash rules, a few violet
+  - Tablekeeper bookings hero: a band of tall slats (pixel 0.5 × 1) in brown, olive and pales, serif headline, logo strip
+  - Brightfield solar hero: split serif headline around two tilted rings of crosses
+  - Acreage farm-data hero: framed page, contoured field of tiny dashes, logo strip
+  - Northway travel footer: link columns over a landscape of tiny squares, lime to blue, fading in
+  - Fernbank sign-in: form on the left, tall slats in a blue-to-peach glow on the right
+  - Acreage sign-up: card over a field of green tapers
+- [x] Web slides are landscape (6:5) through the same marquee (UseCase `wide`); `Look.shape` sets a mark's own shape; the shared pattern helpers moved to looks.ts and Marks.tsx; patterns on a page draw their marks only so they can't cover type
+- [x] Checked each page paused at 1024 in the built-in browser; 721 frames in 6s, none over 20ms; console clean; vitest 199, tsc 91, eslint clean

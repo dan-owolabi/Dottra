@@ -47,7 +47,7 @@ export const ramp = (keys: readonly string[]) => Array.from({ length: STEPS }, (
  * (white, not cream), bar one: the black of the lime-to-blue gradient Danny sent, where it's the
  * gradient's far end and the gaps between the tiles, never the main colour.
  */
-const C = {
+export const PALETTE = {
   // Kit: orange, light blue with navy, lilac with deep purple
   orange: '#FF6A2B',
   ice: '#BFE3FF', sky: '#5AB0FF', navy: '#0B2A6B',
@@ -62,6 +62,7 @@ const C = {
   // aqua, sky blue and deep blue, down to black
   glint: '#F7FFB8', citron: '#E6FF45', mint: '#7FF5B0', aqua: '#3FD2F2', azure: '#2F8CF0', cobalt: '#1F4E8C', ink: '#070A0A',
 } as const;
+const C = PALETTE;
 
 /** What one pass turns the pattern into; controls by their labels, slider values as shown */
 interface Look {

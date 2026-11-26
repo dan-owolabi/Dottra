@@ -1,16 +1,10 @@
 /*
- * The landing page's bento loops: CSS only, opacity and transform only (CLAUDE.md), one 8s cycle.
- * Every element's resting style is its finished state, so with motion reduced (animations off)
- * the cards show the result: all steps done, "Copied", "Saved".
+ * The landing page's own motion: opacity and transform only (CLAUDE.md). CSS wherever it can be;
+ * what needs JS (smoothed scrolling, line splitting, reveals, the pointer effects, How it works'
+ * track) is in motion/, on one shared rAF ticker. No animation library.
+ * The features bento loops on one 8s cycle. Every element's resting style is its finished state,
+ * so with motion reduced (animations off) the tiles show the result: "Copied", "Saved".
  */
-
-/* Export steps: each rises in at its own point in the cycle, all clear together at the end */
-@keyframes bento-in-1 { 0%, 6% { opacity: 0; transform: translateY(6px); } 12%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
-@keyframes bento-in-2 { 0%, 28% { opacity: 0; transform: translateY(6px); } 34%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
-@keyframes bento-in-3 { 0%, 50% { opacity: 0; transform: translateY(6px); } 56%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
-.bento-in-1 { animation: bento-in-1 8s cubic-bezier(0.2, 0, 0, 1) infinite; }
-.bento-in-2 { animation: bento-in-2 8s cubic-bezier(0.2, 0, 0, 1) infinite; }
-.bento-in-3 { animation: bento-in-3 8s cubic-bezier(0.2, 0, 0, 1) infinite; }
 
 /* A label that gives way to another (Copy → Copied, Saving → Saved), stacked in one grid cell */
 @keyframes bento-swap-out { 0%, 40% { opacity: 1; } 46%, 92% { opacity: 0; } 98%, 100% { opacity: 1; } }
@@ -19,19 +13,14 @@
 .bento-swap-in { animation: bento-swap-in 8s ease-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .bento-in-1, .bento-in-2, .bento-in-3, .bento-swap-out, .bento-swap-in { animation: none; }
+  .bento-swap-out, .bento-swap-in { animation: none; }
 }
 
-/* The closing card's line-art mark: each dot breathes in turn (opacity and scale, from its centre) */
-@keyframes mark-breathe { 0%, 100% { opacity: 0.45; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
-.mark-breathe circle { transform-box: fill-box; transform-origin: center; animation: mark-breathe 4s ease-in-out infinite; }
-.mark-breathe circle:nth-child(2) { animation-delay: 0.8s; }
-.mark-breathe circle:nth-child(3) { animation-delay: 1.6s; }
-.mark-breathe circle:nth-child(4) { animation-delay: 2.4s; }
-.mark-breathe circle:nth-child(5) { animation-delay: 3.2s; }
-
+/* The FAQ: an answer fades in as its row opens (the row's height is never animated) */
+@keyframes faq-answer { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.faq-answer { animation: faq-answer 240ms cubic-bezier(0.2, 0, 0, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .mark-breathe circle { animation: none; opacity: 0.8; }
+  .faq-answer { animation: none; }
 }
 
 /*
@@ -61,3 +50,99 @@
   to { opacity: 0; transform: scale(1.5); }
 }
 .demo-ring { animation: demo-ring 520ms cubic-bezier(0.2, 0, 0, 1) both; }
+
+/* Use cases: the timeline mock's playhead crossing its tracks */
+@keyframes mock-playhead {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+.mock-playhead { animation: mock-playhead 4s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .mock-playhead { animation: none; transform: translateX(38%); }
+}
+
+/* ── Motion: reveals, lines, the hero's entrance and the scroll-linked effects ──────────────────
+ * Entrances ease out on the house curve, cubic-bezier(0.23, 1, 0.32, 1). Scroll entrances take
+ * 700–900ms (they're the page's pacing, not an answer to a click); hover and press stay under 200.
+ */
+
+/* Reveals (motion/reveal.ts): hidden only once JS has set .motion-on, shown once with data-shown,
+   each `--d` after the one before it in its wave */
+.motion-on [data-reveal="up"]:not([data-shown]) { opacity: 0; transform: translateY(20px); }
+.motion-on [data-reveal="tile"]:not([data-shown]) { opacity: 0; transform: translateY(24px) scale(0.98); }
+.motion-on [data-reveal="fade"]:not([data-shown]) { opacity: 0; }
+.motion-on :is([data-reveal="up"], [data-reveal="tile"], [data-reveal="fade"])[data-shown] {
+  transition: opacity 700ms cubic-bezier(0.23, 1, 0.32, 1), transform 700ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition-delay: var(--d, 0ms);
+}
+
+/* A line of a heading (motion/Lines.tsx, and the hero's two): its text rises from behind the
+   line's own bottom edge. The padding keeps descenders and the tallest glyphs out of the clip. */
+.line { display: block; overflow-y: clip; padding-block: 0.1em; margin-block: -0.1em; }
+.line-in { display: block; }
+.motion-on [data-reveal]:not([data-shown]) .line-in { transform: translateY(115%); }
+.motion-on [data-shown] .line-in {
+  transition: transform 900ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition-delay: calc(var(--d, 0ms) + var(--line, 0) * 80ms);
+}
+
+/* Pieces of a revealed tile that follow it in, one after another (`--i`, `--step`, after `--after`) */
+.motion-on [data-reveal]:not([data-shown]) .child-pop { opacity: 0; transform: scale(0.95); }
+.motion-on [data-reveal]:not([data-shown]) .child-up { opacity: 0; transform: translateY(6px); }
+.motion-on [data-shown] :is(.child-pop, .child-up) {
+  transition: opacity 500ms cubic-bezier(0.23, 1, 0.32, 1), transform 500ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition-delay: calc(var(--d, 0ms) + var(--after, 250ms) + var(--i, 0) * var(--step, 30ms));
+}
+
+/* The use cases' display: its row of slides (there twice) slides left one row's width a loop,
+   at one even speed, without stopping. Held still until it's in view, and under reduced motion. */
+@keyframes marquee { to { transform: translateX(-50%); } }
+.marquee { animation: marquee var(--pass, 12s) linear infinite; animation-play-state: paused; will-change: transform; }
+.marquee[data-running] { animation-play-state: running; }
+@media (prefers-reduced-motion: reduce) {
+  .marquee { animation: none; }
+}
+
+/* A tab's content as it opens (the use cases): a fade, as a panel switch should */
+.motion-on .tab-in { animation: in-fade 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+
+/* The hero plays on load and never waits for a scroll: each piece `--at` after the page opens */
+@keyframes in-fade { from { opacity: 0; } }
+@keyframes in-up { from { opacity: 0; transform: translateY(16px); } }
+@keyframes in-line { from { transform: translateY(115%); } }
+@keyframes in-rise { from { opacity: 0; transform: translateY(48px); } }
+.hero-fade { animation: in-fade 700ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: var(--at, 0ms); }
+.hero-up { animation: in-up 800ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: var(--at, 0ms); }
+.hero-line { animation: in-line 900ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: var(--at, 0ms); }
+.hero-rise { animation: in-rise 1000ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: var(--at, 0ms); }
+
+/* Scrubbed: the scroll is the clock, so linear (GSAP's scrub). Off the main thread where scroll
+   timelines exist; elsewhere, and with motion reduced, everything sits still at its end. */
+@keyframes out-up { to { opacity: 0; transform: translateY(-64px); } }
+@keyframes sky-drift { to { transform: translateY(48px); } }
+@keyframes zoom-settle { from { transform: scale(1.08); } }
+@keyframes drift { from { transform: translateY(20px); } to { transform: translateY(-20px); } }
+@keyframes grow { from { transform: scale(0.92); } }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* The hero's words rise a little faster than the page and fade as the editor stands up;
+       its sky falls behind at 0.9 of the scroll */
+    .hero-out { animation: out-up linear both; animation-timeline: scroll(root block); animation-range: 0px 480px; }
+    .sky-drift { animation: sky-drift linear both; animation-timeline: scroll(root block); animation-range: 0px 480px; }
+    /* A picture settles from 108% as it comes in; a mock on it drifts against it, for depth */
+    .scrub-zoom { animation: zoom-settle linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    .scrub-drift { animation: drift linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
+    /* The closing card grows to full size as it rises into view */
+    .scrub-grow { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Fades without the movement */
+  .motion-on [data-reveal]:not([data-shown]),
+  .motion-on [data-reveal]:not([data-shown]) :is(.line-in, .child-pop, .child-up) { transform: none; }
+  .motion-on [data-reveal="lines"]:not([data-shown]) { opacity: 0; }
+  .motion-on [data-reveal="lines"][data-shown] { transition: opacity 700ms cubic-bezier(0.23, 1, 0.32, 1); transition-delay: var(--d, 0ms); }
+  .hero-up, .hero-rise { animation-name: in-fade; }
+  .hero-line { animation: none; }
+}

@@ -38,10 +38,11 @@ const CODE_LENGTH = 6;
 const WRONG_CODE_MS = 600;
 const EXPIRED = 'That link has expired. Send a new one.';
 
-/** Where to land after sign-in: this page, minus any error from a failed attempt */
+/** Where to land after sign-in: this page, minus any error from a failed attempt and the ?signup that opened it */
 function returnUrl() {
   const url = new URL(window.location.href);
   url.searchParams.delete('error');
+  url.searchParams.delete('signup');
   return url.pathname + url.search;
 }
 
@@ -87,7 +88,11 @@ export function SignInPage({ initialMode = 'signin' }: { initialMode?: 'signin' 
   const emailOn = useEmailSignIn();
   // A reset link arrives as /reset-password?token=…, or ?error=INVALID_TOKEN once used or expired
   const [token] = useState(() => initialMode === 'reset' ? new URLSearchParams(window.location.search).get('token') : null);
-  const [mode, setMode] = useState<Mode>(initialMode === 'reset' ? (token ? 'reset' : 'forgot') : 'signin');
+  // /projects?signup (the landing page's "Create account") opens on sign-up
+  const [mode, setMode] = useState<Mode>(() => {
+    if (initialMode === 'reset') return token ? 'reset' : 'forgot';
+    return new URLSearchParams(window.location.search).has('signup') ? 'signup' : 'signin';
+  });
   const [code, setCode] = useState('');
   const [codeStatus, setCodeStatus] = useState<CodeStatus>('idle');
   const clearCode = useRef<number | undefined>(undefined);

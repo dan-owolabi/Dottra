@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Copy, PanelLeft, Plus, RotateCw, Share } from 'lucide-react';
 import { useStore } from '../../store';
 import type { UiTheme } from '../../store/slices/ui';
 import { Logo } from '../components/brand/Logo';
@@ -12,6 +13,12 @@ import { DEMO_DESIGN, OPENING_AMPLITUDE, OPENING_COLOURS, OPENING_QUANTIZE, OPEN
 import './landing.css';
 
 const ICON = "w-[14px] h-[14px]";
+/** A toolbar button in the window's title bar */
+const TOOL = "w-[15px] h-[15px]";
+/** A group of toolbar buttons, as macOS Tahoe draws them: a glass capsule */
+const CAPSULE = "flex items-center gap-[14px] h-[30px] px-[11px] rounded-full bg-white/8 shadow-[inset_0_0.5px_0_rgb(255_255_255/0.14)]";
+/** The traffic lights: their own colours, not the brand's */
+const LIGHT = "w-[12px] h-[12px] rounded-full shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.25)]";
 
 /** The demo's grid, in cells a side: marks big enough to read at the hero's size */
 const SIDE = 40;
@@ -70,9 +77,39 @@ async function load(theme: UiTheme) {
 
 /** The store's design, drawn live: every control change the cursor makes redraws it, a click's
  *  change dissolving in rather than cutting */
-function StoreCanvas({ className, density }: { className?: string; density?: number }) {
+export function StoreCanvas({ className, density, fit = 'contain' }: { className?: string; density?: number; fit?: 'contain' | 'cover' }) {
   const state = useStore((s) => s);
-  return <LivePattern state={state} fit="contain" playing={state.isPlaying} density={density} dissolve className={className} />;
+  return <LivePattern state={state} fit={fit} playing={state.isPlaying} density={density} dissolve className={className} />;
+}
+
+/**
+ * The editor's top bar as it looks (TopBar.tsx): where you are, then Share and Export. Anything
+ * passed in sits on the bar, for a popover dropped from it.
+ */
+export function EditorTopBar({ children }: { children?: ReactNode }) {
+  return (
+    <header className="relative shrink-0 flex items-center gap-[10px] bg-ds-surface rounded-ds-card pl-[19px] pr-[15px] h-[48px]">
+      <Logo className="h-[15px] w-auto" />
+      <Divider orientation="vertical" className="h-[16px] mx-[4px]" />
+      <span className="flex items-center gap-[6px] px-[8px] h-(--ds-control-h) text-ds-field text-ds-fg-muted">
+        <IconFolder className={ICON} />
+        Patterns
+      </span>
+      <Divider orientation="vertical" className="h-[16px] mx-[4px]" />
+      <span className="px-[8px] text-ds-field text-ds-fg">{NAME}</span>
+      <div className="ml-auto flex items-center gap-[6px] w-[calc(var(--ds-sidebar-w)-34px)]">
+        <Button icon={<IconShare className={ICON} />}>Share</Button>
+        <Button variant="accent" className="flex-1 min-w-0 justify-between px-[9px]">
+          <span className="flex items-center gap-[6px]">
+            <IconExportButton className={ICON} />
+            Export
+          </span>
+          <IconChevronRight className={ICON} />
+        </Button>
+      </div>
+      {children}
+    </header>
+  );
 }
 
 /**
@@ -109,20 +146,37 @@ export function LiveEditor({ theme }: { theme: UiTheme }) {
   }, []);
 
   return (
-    <div className="p-[6px] pt-0 bg-ds-surface rounded-ds-popover border border-ds-hairline shadow-ds-raised">
-      {/* A macOS window's title bar: the traffic lights (their own colours, not the brand's) and
-          the address, since Dottra runs in the browser */}
-      <div aria-hidden="true" className="relative flex items-center gap-[8px] h-[38px] px-[10px]">
-        <span className="w-[12px] h-[12px] rounded-full bg-[#FF5F57] shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]" />
-        <span className="w-[12px] h-[12px] rounded-full bg-[#FEBC2E] shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]" />
-        <span className="w-[12px] h-[12px] rounded-full bg-[#28C840] shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)]" />
-        <span className="absolute inset-x-0 text-center text-ds-value text-ds-fg-muted pointer-events-none">dottra.app</span>
+    <div className="overflow-hidden rounded-[20px] bg-[#232323] shadow-ds-raised ring-1 ring-white/10">
+      {/* Safari's toolbar on macOS Tahoe, in dark mode whatever the page's theme: the traffic
+          lights, then the sidebar and back and forward buttons, the address in its field in the
+          middle, and share, new tab and tabs on the right, the buttons in glass capsules. Phones
+          keep the lights and the address. */}
+      <div aria-hidden="true" className="relative flex items-center gap-[14px] h-[48px] px-[14px] text-white/75">
+        <span className="flex gap-[8px]">
+          <span className={`${LIGHT} bg-[#FF5F57]`} />
+          <span className={`${LIGHT} bg-[#FEBC2E]`} />
+          <span className={`${LIGHT} bg-[#28C840]`} />
+        </span>
+        <span className={`${CAPSULE} max-sm:hidden`}><PanelLeft className={TOOL} strokeWidth={1.75} /></span>
+        <span className={`${CAPSULE} max-sm:hidden gap-[10px]`}>
+          <ChevronLeft className={TOOL} strokeWidth={1.75} />
+          <ChevronRight className={`${TOOL} text-white/30`} strokeWidth={1.75} />
+        </span>
+        <span className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center w-[46%] max-sm:w-[52%] h-[30px] rounded-full bg-white/10 shadow-[inset_0_0.5px_0_rgb(255_255_255/0.14)] text-[13px] text-white/85">
+          dottra.app
+          <RotateCw className="absolute right-[11px] w-[12px] h-[12px] text-white/50 max-sm:hidden" strokeWidth={2} />
+        </span>
+        <span className={`${CAPSULE} max-sm:hidden ml-auto`}>
+          <Share className={TOOL} strokeWidth={1.75} />
+          <Plus className={TOOL} strokeWidth={1.75} />
+          <Copy className={TOOL} strokeWidth={1.75} />
+        </span>
       </div>
       <div
         ref={viewport}
         role="img"
         aria-label="The Dottra editor: a cursor changes the marks, the field and the motion, and the pattern follows"
-        className="max-md:hidden relative overflow-hidden rounded-ds-card aspect-[16/10] bg-ds-canvas"
+        className="max-md:hidden relative overflow-hidden aspect-[16/10] bg-ds-canvas"
       >
         <div
           ref={stage}
@@ -130,33 +184,14 @@ export function LiveEditor({ theme }: { theme: UiTheme }) {
           style={{ width: STAGE_W, height: STAGE_H }}
           className="absolute left-0 top-0 origin-top-left flex flex-col gap-[8px] p-[8px] bg-ds-canvas"
         >
-          {/* The editor's top bar as it looks (TopBar.tsx): where you are, then Share and Export */}
-          <header className="shrink-0 flex items-center gap-[10px] bg-ds-surface rounded-ds-card pl-[19px] pr-[15px] h-[48px]">
-            <Logo className="h-[15px] w-auto" />
-            <Divider orientation="vertical" className="h-[16px] mx-[4px]" />
-            <span className="flex items-center gap-[6px] px-[8px] h-(--ds-control-h) text-ds-field text-ds-fg-muted">
-              <IconFolder className={ICON} />
-              Patterns
-            </span>
-            <Divider orientation="vertical" className="h-[16px] mx-[4px]" />
-            <span className="px-[8px] text-ds-field text-ds-fg">{NAME}</span>
-            <div className="ml-auto flex items-center gap-[6px] w-[calc(var(--ds-sidebar-w)-34px)]">
-              <Button icon={<IconShare className={ICON} />}>Share</Button>
-              <Button variant="accent" className="flex-1 min-w-0 justify-between px-[9px]">
-                <span className="flex items-center gap-[6px]">
-                  <IconExportButton className={ICON} />
-                  Export
-                </span>
-                <IconChevronRight className={ICON} />
-              </Button>
-            </div>
-          </header>
+          <EditorTopBar />
 
           <div className="flex-1 min-h-0 flex gap-[8px]">
-            {/* The artwork square on the workspace, as the editor shows a new pattern. Drawn at
-                1.3× its laid-out size, which is how large the camera's close-ups show it. */}
-            <div className="flex-1 min-w-0 flex items-center justify-center">
-              <StoreCanvas density={1.3} className="w-[716px] h-[716px] shrink-0" />
+            {/* The artwork fills the workspace up to the sidebar, as wide as it goes (Danny, 18 Nov
+                2026: it was a 716px square with dark either side), the pattern covering it. Drawn
+                at 1.3× its laid-out size, which is how large the camera's close-ups show it. */}
+            <div className="relative flex-1 min-w-0">
+              <StoreCanvas density={1.3} fit="cover" className="absolute inset-0" />
             </div>
             <Sidebar />
           </div>
@@ -175,9 +210,9 @@ export function LiveEditor({ theme }: { theme: UiTheme }) {
         </div>
       </div>
 
-      {/* Phones: the canvas alone */}
-      <div className="md:hidden relative aspect-square rounded-ds-card overflow-hidden bg-ds-canvas">
-        <StoreCanvas className="absolute inset-[16px]" />
+      {/* Phones: the canvas alone, wide and short, the pattern filling it (Danny, 18 Nov 2026) */}
+      <div className="md:hidden relative aspect-[4/3] overflow-hidden bg-ds-canvas">
+        <StoreCanvas fit="cover" className="absolute inset-[10px]" />
       </div>
     </div>
   );

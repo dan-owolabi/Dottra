@@ -220,3 +220,48 @@ The real bugs, sliders with no `step` and inputs that clamp mid-typing, only sho
 - When "more X" is a matter of taste, render a board of variants, pick one, and keep the board to offer the runner-up.
 - Board numbers are the user's names for the looks. Label every tile with its number, and send a fresh board in the new order after reordering, so the numbers in the next message mean what the user sees.
 - Reordering the loop means changing both `LOOKS` (last entry = opening) and the hard-coded mark, field and motion in `load()`; check the store after a reload.
+
+### A reference is built at its own scale and structure, not shrunk into the dashboard's cards
+**What happened (15 Nov 2026):** Danny sent miter.com's product section for How it works and a three-card image for Use cases. I rebuilt both inside the dashboard's small bordered cards (`p-[6px] bg-ds-surface border rounded`, 12 to 15px text, 32px headings). Danny: "you don't have to be very strict with the dashboard design system. i gave you things to use, use them well, the way they are, not just put them in a boundary".
+**Rule:**
+- On the landing page the design system gives colours, fonts and components (buttons, segmented controls). Sizes, spacing, panel heights and structure come from the reference.
+- Measure the reference before building (heading size, panel height, paddings, type sizes) and build to those numbers. miter: 52px section heading, 44px panel headings, 18px paragraphs, panels about 640px tall, a 74px tab bar.
+- Don't wrap a reference's layout in an extra bordered card. If the reference's picture is the card, the picture is the card.
+- Compare the build with the reference side by side at the same width before showing it.
+
+### "The way it is" means the reference's layout, unchanged; only colour, type and words move
+**What happened (15 Nov 2026):** How it works was "built like miter.com's Products", but loosely: my own label row ("01 / 03"), text tabs with an underline, the subheading under the heading, no strip, no closing row, 1120px frame. Danny: "go to the reference website i gave you and recreate the way it is, just the way it is and just change the color and type". The same day he asked for the grainy backdrop to go and the editor's title bar to be dark, latest macOS.
+**Rule:**
+- Open the reference and inventory every element in order (bars, spacers, bands, rows, strips, closing rows) with its measured size before writing code. Build each one; leave one out only when there is no content for it, and say so.
+- Keep the reference's behaviour too (sticky bar scope, sub-tabs that step on their own with a progress ring), done with transform and opacity.
+- Only colour, type and the words change. When the user's content doesn't fit a slot one to one, place it where the reference puts that kind of thing (a closing line beside the button) and name the move.
+- When the user says "the reference I gave you" and several were given, check which one fits the element they're pointing at before asking; ask with the candidates named.
+
+
+### Landing type: Sora for headings only, smaller than the reference's
+**What happened (15 Nov 2026):** Built at Miter's sizes (52px sections, 44px steps, 56px hero), with Sora on card titles and FAQ questions too. Danny: "the headings are too big, reduce them and use the dashboard font for the subheadings and body", and "work on the kerning, use -1px".
+**Rule:** On the landing page, Sora is for h1/h2 and the large step titles only, at -1px letter-spacing (hero 48, sections 40, steps 32). Everything else, card titles, questions, labels, subheadings and body, is Geist. Reference scale still sets layout, not heading size.
+
+### A scroll-scrubbed slide needs its speed measured, not just its frame times
+**What happened (16 Nov 2026):** How it works' sideways slide held still for half of each step's scroll and moved 1,326px over the other ~300px, so the track went up to 6.5px for each pixel scrolled. Frame times were fine (8.3ms), but every wheel notch reached the track as a jolt (39 → 67 → 151px between frames). Danny: "horizontal animation scroll is not smooth".
+**Rule:**
+- For anything scroll drives, log its position per frame and check two numbers: the most it moves in one frame, and the biggest change in that from one frame to the next. Smooth frame times don't prove smooth motion.
+- Keep the gain low: short holds (10% at each end) and enough runway (100vh a step), so the track moves at most about 3px per pixel scrolled.
+- Give the scrubbed element its own follow (GSAP's numeric scrub, `damp` at ~10/s) after the smooth scroller, so each wheel notch is rounded off. Its velocity is then continuous.
+- Measure after a real reload (`location.reload()`). Navigating to the same URL with a #hash doesn't reload, so an old script can still be running and spoil the numbers.
+
+### Captions under product shots: smaller and lighter than wonder's
+**What happened (17 Nov 2026):** How it works' captions copied wonder.design's 18px at weight 450. Danny: "adjust the text, reduce the size and weight".
+**Rule:** Captions under product shots are Geist 15px / 22px at regular weight (400); 16px was still "a bit" big. Match a reference's layout, not its type sizes or weights; the design system sets those (see the Sora lesson above).
+
+### Real work in the use cases: swap the pictures for Dottra patterns, don't redraw them
+**What happened (18 Nov 2026):** Rebuilding four campaign references for the Social Media & Campaigns card, I drew each picture's shape in marks with masks (an eye, a starburst, a butterfly, a flower, mountains). Danny: "we have done the hard part, now use the patterns on them, just replace the assets there with dottra patterns, it can be anything, it doesn't have to be the same".
+**Rule:** When a reference is rebuilt to show what Dottra makes, copy its layout and type, and fill each picture's place with a plain Dottra design (a mark, a field, a motion, a colour ramp) in the reference's colours. Use a mask only to keep marks clear of type. Don't imitate the reference's illustration or photograph.
+
+### Copy inside example work is for other industries
+**What happened (18 Nov 2026):** The rebuilt campaign designs in the use cases carried design copy ("Our studio", "motion designer", "Pattern Week", Dottra's own poster). Danny: "the copy should not be design related, they should be something in other industry".
+**Rule:** Work shown as what people make with Dottra carries copy from other businesses (a café, a bank, an energy summit, a travel company), with made-up brands. Keep design and Dottra itself out of the example work's copy.
+
+### Use only the marks the editor offers
+**What happened (18 Nov 2026):** Two landing patterns used the `arrow` mark, which the engine draws but the editor's picker (MARK_OPTIONS, thirteen marks) doesn't offer. Danny: "the arrows are not part of the marks... remove them".
+**Rule:** Landing patterns and example work use only marks in MARK_OPTIONS (Dot, Eclipse, Pixel, Dash, L-Dash, Bar, Taper, Tri, Hex, Dia, Corner, Cross, Stem), so everything shown can be made in the editor.

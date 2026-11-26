@@ -45,13 +45,17 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-/** The mark as line art (the landing page's closing card): each dot outlined with a 1px stroke at any size */
-export function LogoMarkOutline({ className }: { className?: string }) {
+/** "dottra" filled with a grid of dots (the landing page's footer). Decorative: the logo above it carries the name */
+export function WordmarkDots({ className }: { className?: string }) {
   return (
-    <svg viewBox={MARK_BOX} fill="none" stroke="currentColor" aria-hidden="true" className={className}>
-      {DOTS.map((d) => (
-        <circle key={`${d.cx}`} {...d} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      ))}
+    <svg viewBox={WORDMARK_BOX} aria-hidden="true" className={className}>
+      <defs>
+        {/* 100 dots across, starting at the wordmark's own left and top edges */}
+        <pattern id="wordmark-dots" x="2057.17" y="578.73" width="40.05" height="40.05" patternUnits="userSpaceOnUse">
+          <circle cx="20.02" cy="20.02" r="13" fill="currentColor" />
+        </pattern>
+      </defs>
+      <g fill="url(#wordmark-dots)"><Letters /></g>
     </svg>
   );
 }
